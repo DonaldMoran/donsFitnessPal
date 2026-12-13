@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pathlib import Path
@@ -13,9 +13,10 @@ from .db import get_db, init_db
 config = load_config()
 init_db(config.db_path)
 
+STATIC_DIR = Path(__file__).parent / "static"
+
 app = FastAPI(title="donsFitnessPal", docs_url=None, redoc_url=None)
-app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"),
-          name="static")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 # Wire routers (they need templates + config at import time).
@@ -61,3 +62,22 @@ async def index(request: Request):
 @app.get("/health")
 async def health():
     return {"status": "ok", "app": "donsFitnessPal"}
+
+
+# ---- PWA assets served from root paths (service worker scope + manifest MIME) ----
+
+@app.get("/manifest.webmanifest")
+async def manifest():
+    return FileResponse(STATIC_DIR / "manifest.webmanifest",
+                        media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+async def service_worker():
+    return FileResponse(STATIC_DIR / "sw.js",
+                        media_type="application/javascript")
+
+
+@app.get("/offline", response_class=HTMLResponse)
+async def offline(request: Request):
+    return templates.TemplateResponse(request, "offline.html", {})

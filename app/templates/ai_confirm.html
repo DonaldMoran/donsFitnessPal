@@ -90,7 +90,7 @@ ITEMS.forEach((item, idx) => {
     <div class="flex flex-wrap gap-2" x-show="allAlts.length">
       <template x-for="alt in allAlts" :key="alt.kind + '-' + alt.id">
         <button type="button" @click="pick(alt)" x-text="alt.name"
-                class="text-xs rounded-full px-3 py-1.5 border"
+                class="text-sm rounded-full px-4 py-3 border"
                 :class="sel && sel.kind === alt.kind && sel.id === alt.id
                         ? 'bg-accent text-white border-accent'
                         : 'border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300'"></button>
@@ -107,7 +107,7 @@ ITEMS.forEach((item, idx) => {
       <div class="flex flex-wrap gap-2" x-show="searchResults.length">
         <template x-for="alt in searchResults" :key="alt.kind + '-' + alt.id">
           <button type="button" @click="pick(alt)" x-text="alt.name"
-                  class="text-xs rounded-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300"></button>
+                  class="text-sm rounded-full px-4 py-3 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300"></button>
         </template>
       </div>
     </div>

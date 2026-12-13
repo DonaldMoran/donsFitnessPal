@@ -2,7 +2,7 @@
 {% block title %}{{ profile.name }} — donsFitnessPal{% endblock %}
 {% block header %}
 <nav class="flex items-center gap-4 text-sm">
-  <a href="/p/{{ slug }}/ai" class="text-gray-500 dark:text-gray-400 hover:underline">✨ AI entry</a>
+  <a href="/p/{{ slug }}/ai" class="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:underline"><i data-lucide="sparkles" class="w-4 h-4"></i>AI entry</a>
   <a href="/p/{{ slug }}/scan" class="text-gray-500 dark:text-gray-400 hover:underline">Scan</a>
   <a href="/p/{{ slug }}/progress" class="text-gray-500 dark:text-gray-400 hover:underline">Trends</a>
   <a href="/p/{{ slug }}/goals" class="text-gray-500 dark:text-gray-400 hover:underline">Goals</a>
@@ -18,35 +18,72 @@
   </div>
   {% endif %}
 
+  {# ---- Dismissable install hint (once per browser) ---- #}
+  <div x-data="{ show: !localStorage.getItem('dfp_install_hint_dismissed') }" x-cloak x-show="show"
+       class="bg-white dark:bg-gray-800 rounded-xl shadow-sm px-5 py-3 flex items-center gap-3 text-sm">
+    <i data-lucide="download" class="w-4 h-4 text-accent shrink-0"></i>
+    <p class="flex-1 text-gray-500 dark:text-gray-400">
+      Tip: add this page to your home screen to use it like an app.</p>
+    <button @click="show = false; localStorage.setItem('dfp_install_hint_dismissed', '1')"
+            class="shrink-0 w-11 h-11 -my-2 flex items-center justify-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            aria-label="Dismiss install hint">
+      <i data-lucide="x" class="w-4 h-4 pointer-events-none"></i></button>
+  </div>
+
   {# ---- Today's summary ---- #}
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-4">
-    <div class="flex items-end justify-between">
-      <div>
-        <p class="text-sm text-gray-500 dark:text-gray-400">Today</p>
-        <p class="text-4xl font-bold">{{ totals.kcal | round|int }}
-          <span class="text-lg font-normal text-gray-400">Calories</span></p>
-      </div>
+    {% set circ = 263.9 %}
+    <div class="flex items-center gap-5">
       {% if goals.calorie_target %}
-      <p class="text-sm text-gray-500 dark:text-gray-400">goal {{ goals.calorie_target | round|int }}</p>
+      {% set pct = [totals.kcal / goals.calorie_target, 1] | min %}
+      <div class="relative w-32 h-32 shrink-0">
+        <svg viewBox="0 0 100 100" class="w-full h-full -rotate-90">
+          <circle cx="50" cy="50" r="42" fill="none" stroke-width="9"
+                  stroke="currentColor" class="text-gray-100 dark:text-gray-700"/>
+          <circle cx="50" cy="50" r="42" fill="none" stroke-width="9" stroke-linecap="round"
+                  stroke="currentColor" class="text-accent"
+                  stroke-dasharray="{{ circ }}"
+                  stroke-dashoffset="{{ (circ * (1 - pct)) | round(1) }}"/>
+        </svg>
+        <div class="absolute inset-0 flex flex-col items-center justify-center">
+          <p class="text-2xl font-bold leading-none">{{ totals.kcal | round|int }}</p>
+          <p class="text-xs text-gray-400 mt-1">of {{ goals.calorie_target | round|int }}</p>
+        </div>
+      </div>
       {% endif %}
+      <div class="min-w-0 space-y-1">
+        {% if not goals.calorie_target %}
+        <p class="text-sm text-gray-500 dark:text-gray-400">Today</p>
+        {% endif %}
+        <p class="text-sm font-semibold text-gray-500 dark:text-gray-400">Calories</p>
+        {% if goals.calorie_target %}
+        {% set left = goals.calorie_target - totals.kcal %}
+        <p class="text-2xl font-bold">{{ left | abs | round|int }}
+          <span class="text-sm font-normal text-gray-400">{% if left >= 0 %}left today{% else %}over goal{% endif %}</span></p>
+        {% else %}
+        <p class="text-4xl font-bold">{{ totals.kcal | round|int }}</p>
+        <p class="text-sm text-gray-400"><a href="/p/{{ slug }}/goals" class="text-accent hover:underline">Set a goal →</a></p>
+        {% endif %}
+        <a href="/p/{{ slug }}/exercise" class="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-accent pt-1">
+          <i data-lucide="footprints" class="w-4 h-4 shrink-0"></i>
+          <span>Exercise burned</span>
+          <b class="{% if exercise_kcal %}text-gray-700 dark:text-gray-200{% endif %}">{{ exercise_kcal }} Cal →</b>
+        </a>
+      </div>
     </div>
-    {% if goals.calorie_target %}
-    <div class="h-3 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
-      <div class="h-full bg-accent rounded-full" style="width: {{ [totals.kcal / goals.calorie_target * 100, 100] | min | round }}%"></div>
-    </div>
-    {% endif %}
     <div class="grid grid-cols-3 gap-3 text-center text-sm">
       {% for label, key, target in [('Protein','protein','protein_g'), ('Carbs','carbs','carbs_g'), ('Fat','fat','fat_g')] %}
       <div class="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-2">
         <p class="text-xl font-bold">{{ totals[key] | round|int }}g</p>
         <p class="text-gray-500 dark:text-gray-400">{{ label }}{% if goals[target] %} / {{ goals[target] | round|int }}g{% endif %}</p>
+        {% if goals[target] %}
+        <div class="h-1.5 bg-gray-100 dark:bg-gray-600 rounded-full overflow-hidden mt-1.5">
+          <div class="h-full bg-accent rounded-full" style="width: {{ [totals[key] / goals[target] * 100, 100] | min | round }}%"></div>
+        </div>
+        {% endif %}
       </div>
       {% endfor %}
     </div>
-    <a href="/p/{{ slug }}/exercise" class="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400 hover:text-accent">
-      <span>🏃 Exercise burned</span>
-      <b class="{% if exercise_kcal %}text-gray-700 dark:text-gray-200{% endif %}">{{ exercise_kcal }} Cal →</b>
-    </a>
   </section>
 
   {# ---- Meals ---- #}
@@ -72,8 +109,9 @@
         </div>
         <button hx-post="/p/{{ slug }}/entry/{{ e.id }}/delete"
                 hx-target="#dashboard" hx-swap="outerHTML"
-                class="shrink-0 w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 text-lg leading-none"
-                title="Remove">&times;</button>
+                class="shrink-0 w-11 h-11 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 flex items-center justify-center"
+                title="Remove" aria-label="Remove {{ e.name_snapshot }}">
+          <i data-lucide="x" class="w-5 h-5 pointer-events-none"></i></button>
       </li>
       {% endfor %}
     </ul>
@@ -125,7 +163,7 @@
   {# ---- Water + Weight ---- #}
   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
     <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
-      <h2 class="font-semibold">💧 Water</h2>
+      <h2 class="font-semibold flex items-center gap-1.5"><i data-lucide="droplets" class="w-4 h-4 text-accent"></i>Water</h2>
       <p class="text-2xl font-bold">{{ water_oz }} oz
         {% if goals.water_oz %}<span class="text-sm font-normal text-gray-400">/ {{ goals.water_oz | round|int }} oz goal</span>{% endif %}</p>
       <div class="flex gap-2">
@@ -142,7 +180,7 @@
     </section>
 
     <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
-      <h2 class="font-semibold">⚖️ Weight</h2>
+      <h2 class="font-semibold flex items-center gap-1.5"><i data-lucide="scale" class="w-4 h-4 text-accent"></i>Weight</h2>
       {% if latest_weight %}
       <p class="text-2xl font-bold">{{ latest_weight.value }} lb
         <span class="text-sm font-normal text-gray-400">on {{ latest_weight.measured_on }}</span></p>
@@ -165,21 +203,21 @@
 
   {# ---- Quick links ---- #}
   <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-    <a href="/p/{{ slug }}/exercise" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md">
-      <span class="text-2xl">🏃</span>
-      <p class="font-semibold text-sm mt-1">Exercise</p>
+    <a href="/p/{{ slug }}/exercise" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md flex flex-col items-center gap-1.5">
+      <i data-lucide="footprints" class="w-6 h-6 text-accent"></i>
+      <p class="font-semibold text-sm">Exercise</p>
     </a>
-    <a href="/p/{{ slug }}/recipes" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md">
-      <span class="text-2xl">🥘</span>
-      <p class="font-semibold text-sm mt-1">Recipes</p>
+    <a href="/p/{{ slug }}/recipes" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md flex flex-col items-center gap-1.5">
+      <i data-lucide="chef-hat" class="w-6 h-6 text-accent"></i>
+      <p class="font-semibold text-sm">Recipes</p>
     </a>
-    <a href="/p/{{ slug }}/settings" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md">
-      <span class="text-2xl">⚙️</span>
-      <p class="font-semibold text-sm mt-1">Settings</p>
+    <a href="/p/{{ slug }}/settings" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md flex flex-col items-center gap-1.5">
+      <i data-lucide="settings" class="w-6 h-6 text-accent"></i>
+      <p class="font-semibold text-sm">Settings</p>
     </a>
-    <a href="/p/{{ slug }}/plan" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md">
-      <span class="text-2xl">📈</span>
-      <p class="font-semibold text-sm mt-1">Weight plan</p>
+    <a href="/p/{{ slug }}/plan" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md flex flex-col items-center gap-1.5">
+      <i data-lucide="trending-up" class="w-6 h-6 text-accent"></i>
+      <p class="font-semibold text-sm">Weight plan</p>
     </a>
   </section>
 

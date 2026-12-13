@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}donsFitnessPal{% endblock %}</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#10b981">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="FitnessPal">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -17,10 +24,26 @@
   </script>
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js" defer></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; }
     [x-cloak] { display: none !important; }
   </style>
+  <script>
+    // Lucide icons: swap <i data-lucide="..."> placeholders for SVGs.
+    // Re-run after HTMX swaps so freshly loaded partials get their icons too.
+    function renderIcons() {
+      if (window.lucide) window.lucide.createIcons();
+    }
+    document.addEventListener("DOMContentLoaded", renderIcons);
+    document.addEventListener("htmx:afterSwap", renderIcons);
+    // PWA: register the service worker for the offline shell.
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js");
+      });
+    }
+  </script>
 </head>
 <body class="h-full bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
   <header class="bg-white dark:bg-gray-800 shadow-sm">
