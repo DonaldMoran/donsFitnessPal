@@ -153,8 +153,28 @@ def _is_us_branded(food: dict) -> bool:
     return bool(gtin) and gtin[0] in US_GTIN_PREFIXES
 
 
-def _import_branded(db: sqlite3.Connection, zip_path: Path) -> int:
+# Physical hard limits for per-100g values. The branded dataset contains
+# package-scale errors (whole-package amounts reported as per-100g, e.g. a
+# "pork tenderloin, 1 piece" claiming 3000 kcal / 575 g protein). No real
+# food exceeds ~940 kcal/100g — pure fats/oils top out around there — and no
+# food can contain more than 100 g of a single macro per 100 g. A naive
+# Atwater cross-check was rejected: this dataset often has missing/partial
+# macros with correct kcal, so kcal is the more reliable number.
+MAX_KCAL_PER_100G = 1000.0
+MAX_MACRO_G_PER_100G = 100.0
+
+
+def _is_plausible(kcal, protein, carbs, fat) -> bool:
+    """False for physically impossible per-100g values (branded data errors)."""
+    if kcal is not None and kcal > MAX_KCAL_PER_100G:
+        return False
+    return all(v is None or v <= MAX_MACRO_G_PER_100G
+               for v in (protein, carbs, fat))
+
+
+def _import_branded(db: sqlite3.Connection, zip_path: Path) -> tuple[int, int]:
     rows = []
+    skipped = 0
     with zipfile.ZipFile(zip_path) as z:
         for food in _iter_foods(z):
             if not _is_us_branded(food):
@@ -167,6 +187,10 @@ def _import_branded(db: sqlite3.Connection, zip_path: Path) -> int:
             kcal = nut.get(N_KCAL)
             if not kcal:
                 continue
+            protein, carbs, fat = nut.get(N_PROTEIN), nut.get(N_CARBS), nut.get(N_FAT)
+            if not _is_plausible(kcal, protein, carbs, fat):
+                skipped += 1
+                continue
             # serving_size looks like "100.0 GRAM" or "1.00 BAR"
             serving_g = None
             ss = food.get("servingSize") or ""
@@ -175,8 +199,7 @@ def _import_branded(db: sqlite3.Connection, zip_path: Path) -> int:
                 serving_g = float(m.group(1))
             rows.append((desc[:255], brand[:120] or None, "usda_branded",
                          str(food.get("gtinUpc") or "") or None,
-                         kcal, nut.get(N_PROTEIN), nut.get(N_CARBS),
-                         nut.get(N_FAT), nut.get(N_FIBER), nut.get(N_SUGAR),
+                         kcal, protein, carbs, fat, nut.get(N_FIBER), nut.get(N_SUGAR),
                          nut.get(N_SODIUM), serving_g, None))
     db.executemany(
         """INSERT INTO foods
@@ -185,7 +208,7 @@ def _import_branded(db: sqlite3.Connection, zip_path: Path) -> int:
             fiber_g_per_100g, sugar_g_per_100g, sodium_mg_per_100g,
             serving_grams, serving_label)
            VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?)""", rows)
-    return len(rows)
+    return len(rows), skipped
 
 
 def main() -> None:
@@ -209,8 +232,11 @@ def main() -> None:
         else:
             dest = cfg.usda_dir / urls["branded"].rsplit("/", 1)[-1]
             _download(urls["branded"], dest)
-            n = _import_branded(db, dest)
-            print(f"  Branded (US): {n} products imported")
+            n, skipped = _import_branded(db, dest)
+            msg = f"  Branded (US): {n} products imported"
+            if skipped:
+                msg += f" ({skipped} implausible rows filtered out)"
+            print(msg)
 
     total = sqlite3.connect(cfg.db_path).execute(
         "SELECT (SELECT COUNT(*) FROM usda_foods) + (SELECT COUNT(*) FROM foods "
