@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}AI entry — {{ profile.name }}{% endblock %}
+{% block header %}
+<nav class="text-sm"><a href="/p/{{ slug }}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
+{% endblock %}
+{% block content %}
+<div class="space-y-4 max-w-lg mx-auto">
+  <h1 class="text-2xl font-bold">✨ Type what you ate</h1>
+  <p class="text-gray-500 dark:text-gray-400 text-sm">
+    Plain words are fine. You'll see exactly what gets logged before anything is saved.</p>
+
+  {% if error %}
+  <div class="bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 rounded-xl p-4 text-amber-800 dark:text-amber-200 text-sm">
+    {{ error }}
+  </div>
+  {% endif %}
+
+  <form method="post" action="/p/{{ slug }}/ai/parse" class="space-y-3">
+    <textarea name="text" rows="3" required autofocus
+              placeholder="e.g. two scrambled eggs and a slice of whole wheat toast with butter"
+              class="w-full rounded-xl border-gray-300 dark:border-gray-600 dark:bg-gray-800 p-4 text-lg"></textarea>
+    <div class="flex gap-2">
+      <select name="meal" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800">
+        {% for m in meals %}
+        <option value="{{ m }}" {% if m == default_meal %}selected{% endif %}>{{ m | capitalize }}</option>
+        {% endfor %}
+      </select>
+      <button class="flex-1 bg-accent text-white rounded-lg py-3 font-semibold">Review it</button>
+    </div>
+  </form>
+
+  <div class="text-sm text-gray-400 space-y-1">
+    <p>Try:</p>
+    <p>· "chicken breast, 6 oz, and a cup of rice"</p>
+    <p>· "greek yogurt with a handful of blueberries"</p>
+    <p>· "large pepper slice pizza for lunch"</p>
+  </div>
+</div>
+{% endblock %}

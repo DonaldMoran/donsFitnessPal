@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Scan — {{ profile.name }}{% endblock %}
+{% block header %}
+<nav class="text-sm"><a href="/p/{{ slug }}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
+{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto space-y-6">
+  <h1 class="text-2xl font-bold">📷 Scan</h1>
+
+  {# ---- Barcode ---- #}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
+    <h2 class="font-semibold">Barcode</h2>
+    <form method="post" action="/p/{{ slug }}/barcode" id="barcodeForm" class="flex gap-2">
+      <input type="text" name="code" id="barcodeInput" inputmode="numeric"
+             placeholder="Enter or scan barcode"
+             class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-3">
+      <button class="bg-accent text-white rounded-lg px-5 font-semibold">Look up</button>
+    </form>
+    <button type="button" onclick="startScan()"
+            class="w-full border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg py-4 text-gray-500 dark:text-gray-400 font-semibold">
+      Scan with camera
+    </button>
+    <p id="scanHint" class="text-xs text-gray-400 hidden">
+      Camera scanning isn't supported in this browser — type the number instead.</p>
+  </section>
+
+  {# ---- Label photo ---- #}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
+    <h2 class="font-semibold">Nutrition label photo</h2>
+    <p class="text-sm text-gray-500 dark:text-gray-400">
+      Snap the facts panel; you'll review the numbers before anything is saved.</p>
+    <form method="post" action="/p/{{ slug }}/label-photo"
+          enctype="multipart/form-data" class="space-y-2">
+      <input type="file" name="photo" accept="image/*" capture="environment" required
+             class="block w-full text-sm text-gray-500 file:mr-3 file:rounded-lg file:border-0 file:bg-accent file:text-white file:px-4 file:py-3 file:font-semibold">
+      <button class="w-full bg-accent text-white rounded-lg py-3 font-semibold">Read the label</button>
+    </form>
+  </section>
+</div>
+
+{# ---- Camera modal ---- #}
+<div id="camModal" class="hidden fixed inset-0 bg-black z-50 flex flex-col">
+  <video id="cam" class="flex-1 object-cover" playsinline muted></video>
+  <div class="p-4 flex justify-center gap-4">
+    <button type="button" onclick="stopScan()"
+            class="bg-white/90 text-gray-900 rounded-full px-6 py-3 font-semibold">Cancel</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let scanning = false, camStream = null;
+
+async function startScan() {
+  if (!('BarcodeDetector' in window)) {
+    document.getElementById('scanHint').classList.remove('hidden');
+    return;
+  }
+  const detector = new BarcodeDetector({
+    formats: ['upc_a', 'upc_e', 'ean_13', 'ean_8', 'code_128']
+  });
+  const video = document.getElementById('cam');
+  document.getElementById('camModal').classList.remove('hidden');
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia(
+      { video: { facingMode: 'environment' } });
+  } catch (e) {
+    stopScan();
+    document.getElementById('scanHint').classList.remove('hidden');
+    return;
+  }
+  video.srcObject = camStream;
+  await video.play();
+  scanning = true;
+  const tick = async () => {
+    if (!scanning) return;
+    try {
+      const codes = await detector.detect(video);
+      if (codes.length) { stopScan(codes[0].rawValue); return; }
+    } catch (e) { /* frame not ready yet */ }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function stopScan(code) {
+  scanning = false;
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  document.getElementById('camModal').classList.add('hidden');
+  if (code) {
+    document.getElementById('barcodeInput').value = code;
+    document.getElementById('barcodeForm').submit();
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ food.name }} — {{ profile.name }}{% endblock %}
+{% block header %}
+<nav class="text-sm"><a href="/p/{{ slug }}/scan" class="text-gray-500 dark:text-gray-400 hover:underline">← Scan</a></nav>
+{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto space-y-4">
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
+    <div>
+      <h1 class="text-xl font-bold">{{ food.name }}</h1>
+      {% if food.brand %}<p class="text-gray-500 dark:text-gray-400 text-sm">{{ food.brand }}</p>{% endif %}
+      <p class="text-xs text-gray-400 mt-1">
+        {{ barcode }}{% if cached %} · saved{% elif food.source == 'off' %} · from Open Food Facts (saved for next time){% endif %}</p>
+    </div>
+    {% if food.kcal_per_100g %}
+    <div class="grid grid-cols-3 gap-3 text-center text-sm">
+      <div class="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-2">
+        <p class="text-xl font-bold">{{ food.kcal_per_100g | round | int }}</p>
+        <p class="text-gray-500 dark:text-gray-400">Cal / 100g</p>
+      </div>
+      <div class="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-2">
+        <p class="text-xl font-bold">{{ food.protein_g_per_100g | round(1) if food.protein_g_per_100g is not none else '—' }}g</p>
+        <p class="text-gray-500 dark:text-gray-400">Protein</p>
+      </div>
+      <div class="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-2">
+        <p class="text-xl font-bold">{{ food.fat_g_per_100g | round(1) if food.fat_g_per_100g is not none else '—' }}g</p>
+        <p class="text-gray-500 dark:text-gray-400">Fat</p>
+      </div>
+    </div>
+    <p class="text-sm text-gray-500 dark:text-gray-400">
+      Carbs {{ food.carbs_g_per_100g | round(1) if food.carbs_g_per_100g is not none else '—' }}g / 100g
+      {% if food.serving_label %} · serving: {{ food.serving_label }}{% endif %}</p>
+    {% else %}
+    <p class="text-amber-700 dark:text-amber-300 text-sm">
+      This product has no calorie data — you can still log it manually with your own numbers.</p>
+    {% endif %}
+  </section>
+
+  <form method="post" action="/p/{{ slug }}/quick-log"
+        class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
+    <input type="hidden" name="kind" value="custom">
+    <input type="hidden" name="food_id" value="{{ food.id }}">
+    <h2 class="font-semibold">Log it</h2>
+    <div class="flex gap-2">
+      <select name="meal" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+        {% for m in meals %}<option value="{{ m }}">{{ m | capitalize }}</option>{% endfor %}
+      </select>
+      <input type="number" name="qty" step="any" min="0" value="1" required
+             class="w-24 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-3 text-right">
+      <select name="unit" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+        <option value="serving">serving</option>
+        <option value="g">g</option>
+        <option value="oz">oz</option>
+      </select>
+      <button class="flex-1 bg-accent text-white rounded-lg font-semibold">Log</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

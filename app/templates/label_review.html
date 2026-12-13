@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Review label — {{ profile.name }}{% endblock %}
+{% block header %}
+<nav class="text-sm"><a href="/p/{{ slug }}/scan" class="text-gray-500 dark:text-gray-400 hover:underline">← Scan</a></nav>
+{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto space-y-4">
+  <div>
+    <h1 class="text-2xl font-bold">Check these numbers</h1>
+    <p class="text-gray-500 dark:text-gray-400 text-sm">
+      Read from the photo — edit anything that looks off before saving.</p>
+  </div>
+
+  <form method="post" action="/p/{{ slug }}/label-save"
+        class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3"
+        x-data="{ logNow: false }">
+    <div class="grid grid-cols-2 gap-2">
+      <input type="text" name="name" value="{{ r.name or '' }}" placeholder="Food name" required
+             class="col-span-2 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-3">
+      <input type="text" name="brand" value="{{ r.brand or '' }}" placeholder="Brand (optional)"
+             class="col-span-2 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2 text-sm">
+    </div>
+    {% if r.serving_size_text %}
+    <p class="text-sm text-gray-500 dark:text-gray-400">
+      Label says: <b>{{ r.serving_size_text }}</b></p>
+    {% endif %}
+    <div class="flex items-center gap-2">
+      <label class="text-sm text-gray-500 dark:text-gray-400 shrink-0">Serving =</label>
+      <input type="number" name="serving_grams" step="any" min="1"
+             value="{{ r.serving_grams if r.serving_grams is not none else 100 }}" required
+             class="w-24 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2 text-right">
+      <label class="text-sm text-gray-500 dark:text-gray-400">grams</label>
+      <input type="text" name="serving_label" value="{{ r.serving_size_text or '' }}"
+             placeholder='e.g. "1 bar"'
+             class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2 text-sm">
+    </div>
+
+    {% if r.fiber_g is not none or r.sugar_g is not none or r.sodium_mg is not none %}
+    <input type="hidden" name="fiber_g" value="{{ r.fiber_g if r.fiber_g is not none else '' }}">
+    <input type="hidden" name="sugar_g" value="{{ r.sugar_g if r.sugar_g is not none else '' }}">
+    <input type="hidden" name="sodium_mg" value="{{ r.sodium_mg if r.sodium_mg is not none else '' }}">
+    {% endif %}
+
+    <p class="text-sm font-semibold pt-1">Per serving (as printed):</p>
+    <div class="grid grid-cols-2 gap-2">
+      <label class="text-sm">Calories
+        <input type="number" name="kcal" step="any" min="0" value="{{ r.kcal }}" required
+               class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2"></label>
+      <label class="text-sm">Protein (g)
+        <input type="number" name="protein_g" step="any" min="0" value="{{ r.protein_g if r.protein_g is not none else 0 }}"
+               class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2"></label>
+      <label class="text-sm">Carbs (g)
+        <input type="number" name="carbs_g" step="any" min="0" value="{{ r.carbs_g if r.carbs_g is not none else 0 }}"
+               class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2"></label>
+      <label class="text-sm">Fat (g)
+        <input type="number" name="fat_g" step="any" min="0" value="{{ r.fat_g if r.fat_g is not none else 0 }}"
+               class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2"></label>
+    </div>
+
+    <label class="flex items-center gap-2 pt-1">
+      <input type="checkbox" x-model="logNow" name="log_now" value="1"
+             class="w-5 h-5 rounded accent-emerald-500">
+      <span class="text-sm">Log one serving now ({{ meals | join(', ') }})</span>
+    </label>
+    <div x-show="logNow" x-cloak class="flex gap-2">
+      <select name="meal" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm">
+        {% for m in meals %}<option value="{{ m }}">{{ m | capitalize }}</option>{% endfor %}
+      </select>
+      <input type="number" name="qty" step="any" min="0" value="1"
+             class="w-20 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2 text-right text-sm">
+      <select name="unit" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm">
+        <option value="serving">serving</option>
+        <option value="g">g</option>
+      </select>
+    </div>
+
+    <div class="flex gap-2 pt-2">
+      <a href="/p/{{ slug }}/scan" class="rounded-lg px-4 py-3 text-gray-500 hover:underline">Discard</a>
+      <button class="flex-1 bg-accent text-white rounded-lg py-3 font-semibold text-lg">Save food</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

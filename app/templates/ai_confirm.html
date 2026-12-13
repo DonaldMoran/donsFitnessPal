@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Review — {{ profile.name }}{% endblock %}
+{% block header %}
+<nav class="text-sm"><a href="/p/{{ slug }}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
+{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto space-y-4">
+  <div>
+    <h1 class="text-2xl font-bold">Check this before logging</h1>
+    <p class="text-gray-500 dark:text-gray-400 text-sm truncate">"{{ text }}"</p>
+  </div>
+
+  <form method="post" action="/p/{{ slug }}/ai/log" class="space-y-3">
+    <div id="items" class="space-y-3"></div>
+
+    <noscript><p class="text-red-600 text-sm">This page needs JavaScript to review items.</p></noscript>
+
+    <div class="flex gap-2 pt-2">
+      <a href="/p/{{ slug }}/ai" class="rounded-lg px-4 py-3 text-gray-500 hover:underline">Start over</a>
+      <button id="logAll" class="flex-1 bg-accent text-white rounded-lg py-3 font-semibold text-lg"
+              style="display:none">Log everything</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SLUG = "{{ slug }}";
+const ITEMS = {{ items_json | safe }};
+window.__items = ITEMS;
+
+function aiItem(item) {
+  return {
+    item,
+    sel: item.match,
+    grams: item.grams,
+    meal: item.meal,
+    q: "",
+    searchResults: [],
+    get allAlts() {
+      if (!this.sel) return this.item.alts;
+      const others = this.item.alts.filter(a => !(a.kind === this.sel.kind && a.id === this.sel.id));
+      return [this.sel, ...others];
+    },
+    pick(alt) {
+      this.sel = alt;
+      this.grams = alt.serving_grams ? Math.round(alt.serving_grams) : this.grams;
+    },
+    async doSearch() {
+      if (this.q.trim().length < 2) return;
+      const r = await fetch(`/p/${SLUG}/search?q=${encodeURIComponent(this.q.trim())}`);
+      this.searchResults = await r.json();
+    },
+    get displayName() {
+      if (!this.sel) return `No match for "${this.item.query}"`;
+      return this.sel.brand ? `${this.sel.brand} — ${this.sel.name}` : this.sel.name;
+    },
+    get kcalPreview() {
+      if (!this.sel || !this.sel.kcal_per_100g) return "—";
+      return Math.round(this.sel.kcal_per_100g * this.grams / 100);
+    },
+  };
+}
+
+const container = document.getElementById("items");
+ITEMS.forEach((item, idx) => {
+  const div = document.createElement("div");
+  div.className = "bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 space-y-2";
+  div.setAttribute("x-data", "aiItem(window.__items[" + idx + "])");
+  div.innerHTML = `
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p class="font-semibold truncate" x-text="displayName"></p>
+        <p class="text-sm text-gray-500 dark:text-gray-400">
+          <span x-text="Math.round(grams) + ' g'"></span> ·
+          <b x-text="kcalPreview"></b> Cal
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <input type="number" min="0" step="any" x-model.number="grams"
+               class="w-24 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2 text-right">
+        <select x-model="meal" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2 text-sm">
+          <template x-for="m in ['breakfast','lunch','dinner','snack']">
+            <option :value="m" x-text="m"></option>
+          </template>
+        </select>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-2" x-show="allAlts.length">
+      <template x-for="alt in allAlts" :key="alt.kind + '-' + alt.id">
+        <button type="button" @click="pick(alt)" x-text="alt.name"
+                class="text-xs rounded-full px-3 py-1.5 border"
+                :class="sel && sel.kind === alt.kind && sel.id === alt.id
+                        ? 'bg-accent text-white border-accent'
+                        : 'border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300'"></button>
+      </template>
+    </div>
+    <div x-show="!sel" class="space-y-2">
+      <div class="flex gap-2">
+        <input type="text" x-model="q" placeholder="Search foods…"
+               @keydown.enter.prevent="doSearch()"
+               class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2">
+        <button type="button" @click="doSearch()"
+                class="rounded-lg px-4 bg-gray-100 dark:bg-gray-700 font-semibold">Find</button>
+      </div>
+      <div class="flex flex-wrap gap-2" x-show="searchResults.length">
+        <template x-for="alt in searchResults" :key="alt.kind + '-' + alt.id">
+          <button type="button" @click="pick(alt)" x-text="alt.name"
+                  class="text-xs rounded-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300"></button>
+        </template>
+      </div>
+    </div>
+    <input type="hidden" name="kinds" :value="sel ? sel.kind : ''">
+    <input type="hidden" name="food_ids" :value="sel ? sel.id : 0">
+    <input type="hidden" name="grams" :value="grams">
+    <input type="hidden" name="meals" :value="meal">
+  `;
+  container.appendChild(div);
+});
+document.addEventListener("alpine:initialized", () => {
+  document.getElementById("logAll").style.display = "";
+});
+</script>
+{% endblock %}

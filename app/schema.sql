@@ -132,3 +132,22 @@ CREATE TABLE IF NOT EXISTS food_corrections (
 );
 
 -- ============ Migrations (append below, never edit above) ============
+
+-- Phase 2: local USDA FoodData Central database (populated by scripts/import_usda.py).
+-- Foundation / SR Legacy / FNDDS rows live here; US branded rows go into `foods`
+-- with source='usda_branded' and barcode set.
+CREATE TABLE IF NOT EXISTS usda_foods (
+    fdc_id INTEGER PRIMARY KEY,
+    data_type TEXT NOT NULL,              -- 'Foundation' | 'SR Legacy' | 'FNDDS'
+    description TEXT NOT NULL,
+    kcal_per_100g REAL,
+    protein_g_per_100g REAL,
+    carbs_g_per_100g REAL,
+    fat_g_per_100g REAL,
+    fiber_g_per_100g REAL,
+    sugar_g_per_100g REAL,
+    sodium_mg_per_100g REAL,
+    serving_grams REAL,
+    serving_label TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_usda_desc ON usda_foods(description);

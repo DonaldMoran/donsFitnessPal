@@ -2,6 +2,8 @@
 {% block title %}{{ profile.name }} — donsFitnessPal{% endblock %}
 {% block header %}
 <nav class="flex items-center gap-4 text-sm">
+  <a href="/p/{{ slug }}/ai" class="text-gray-500 dark:text-gray-400 hover:underline">✨ AI entry</a>
+  <a href="/p/{{ slug }}/scan" class="text-gray-500 dark:text-gray-400 hover:underline">Scan</a>
   <a href="/p/{{ slug }}/progress" class="text-gray-500 dark:text-gray-400 hover:underline">Progress</a>
   <a href="/p/{{ slug }}/goals" class="text-gray-500 dark:text-gray-400 hover:underline">Goals</a>
   <a href="/" class="text-gray-500 dark:text-gray-400 hover:underline">Switch</a>
