@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Local data (SQLite DBs, USDA downloads, uploads) — never commit
+data/
+
+# Secrets / local overrides
+config.local.yaml
+
+# OS / editor noise
+.DS_Store
+*.swp

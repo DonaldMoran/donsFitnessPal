@@ -1,0 +1,29 @@
+# donsFitnessPal configuration
+# Copy to config.local.yaml for machine-specific overrides (config.local.yaml wins).
+
+server:
+  host: 0.0.0.0        # 0.0.0.0 = reachable from other devices on your LAN
+  port: 8000
+
+llm:
+  # Any OpenAI-compatible server works: Basalt, Ollama (http://localhost:11434/v1),
+  # LM Studio (http://localhost:1234/v1), etc.
+  base_url: http://127.0.0.1:8080/v1
+  model: Qwen4-35B-A3B
+  api_key: ""          # Basalt needs none; fill in for providers that do
+  vision: true
+
+food_data:
+  usda_dir: data/usda            # downloaded USDA zips live here
+  open_food_facts: true          # live barcode lookup fallback
+
+database:
+  path: data/app.db
+
+profiles:
+  - slug: dad
+    name: Dad
+  - slug: mom
+    name: Mom
+  - slug: kid
+    name: Kid

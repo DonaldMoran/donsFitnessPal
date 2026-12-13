@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Choose your profile — donsFitnessPal{% endblock %}
+{% block content %}
+<div class="space-y-4">
+  <h1 class="text-2xl font-bold">Who's logging?</h1>
+  <p class="text-gray-500 dark:text-gray-400">Tip: bookmark your own page so you skip this screen.</p>
+  <div class="grid gap-3">
+    {% for p in profiles %}
+    <a href="/p/{{ p.slug }}"
+       class="block bg-white dark:bg-gray-800 rounded-xl shadow-sm px-5 py-4 text-lg font-semibold hover:shadow-md transition">
+      {{ p.name }}
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

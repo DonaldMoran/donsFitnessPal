@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ profile.name }} — donsFitnessPal{% endblock %}
+{% block header %}
+<a href="/" class="text-sm text-gray-500 dark:text-gray-400 hover:underline">Switch profile</a>
+{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <h1 class="text-2xl font-bold">Hey {{ profile.name }} 👋</h1>
+  <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 text-center">
+    <p class="text-gray-500 dark:text-gray-400">Phase 1 is coming up next: today's dashboard,
+      meal logging, water, and weight tracking live here.</p>
+  </div>
+</div>
+{% endblock %}
