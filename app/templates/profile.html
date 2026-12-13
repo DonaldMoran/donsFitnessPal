@@ -85,6 +85,75 @@
       </div>
       {% endfor %}
     </div>
+
+    {# ---- Macro pie (today's split by calories) ---- #}
+    {% if totals.protein + totals.carbs + totals.fat > 0 %}
+    <div>
+      <h3 class="text-sm font-semibold text-gray-500 dark:text-gray-400 flex items-center gap-1.5 mb-2">
+        <i data-lucide="pie-chart" class="w-4 h-4 text-accent"></i>Macros today
+      </h3>
+      <div class="relative h-52">
+        <canvas id="macroPie"></canvas>
+      </div>
+    </div>
+    {% endif %}
+    <script>
+    // Pie of today's macro split, by calorie share (Atwater 4/4/9).
+    // Lives inside #dashboard, so htmx re-runs this after every swap.
+    (function () {
+      if (!window.Chart) return;
+      // Track the instance ourselves: after a swap that removes the canvas
+      // (all food deleted), Chart.getChart() can no longer find it.
+      if (window._macroPie) { window._macroPie.destroy(); window._macroPie = null; }
+      const el = document.getElementById('macroPie');
+      if (!el) return;
+      const grams = [{{ totals.protein | round(1) }}, {{ totals.carbs | round(1) }}, {{ totals.fat | round(1) }}];
+      const kcalPerG = [4, 4, 9];
+      const total = grams.reduce((a, g, i) => a + g * kcalPerG[i], 0);
+      const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      window._macroPie = new Chart(el, {
+        type: 'pie',
+        data: {
+          labels: ['Protein', 'Carbs', 'Fat'],
+          datasets: [{ data: grams.map((g, i) => +(g * kcalPerG[i]).toFixed(1)),
+                       backgroundColor: ['#3b82f6', '#f59e0b', '#ef4444'] }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {
+                boxWidth: 12,
+                color: dark ? '#d1d5db' : '#4b5563',
+                generateLabels(chart) {
+                  const ds = chart.data.datasets[0];
+                  return chart.data.labels.map((label, i) => ({
+                    text: label + ' · ' + Math.round(grams[i]) + ' g · ' +
+                          (total ? Math.round(ds.data[i] / total * 100) : 0) + '%',
+                    fillStyle: ds.backgroundColor[i],
+                    strokeStyle: ds.backgroundColor[i],
+                    lineWidth: 0,
+                    index: i,
+                  }));
+                },
+              },
+            },
+            tooltip: {
+              callbacks: {
+                label(ctx) {
+                  return ' ' + ctx.label + ': ' + Math.round(grams[ctx.dataIndex]) + ' g · ' +
+                         Math.round(ctx.parsed) + ' Cal · ' +
+                         (total ? Math.round(ctx.parsed / total * 100) : 0) + '%';
+                },
+              },
+            },
+          },
+        },
+      });
+    })();
+    </script>
   </section>
 
   {# ---- Meals ---- #}

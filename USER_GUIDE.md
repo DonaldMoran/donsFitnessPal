@@ -31,7 +31,7 @@ own food log, goals, weight, and charts — nothing is shared or mixed up.
 Your page shows:
 
 - A **progress ring** — calories left today vs. your goal, plus protein /
-  carbs / fat bars.
+  carbs / fat bars and a pie chart of today's macro split.
 - **Meals** — breakfast, lunch, dinner, snack. The meal you're most likely
   eating right now is highlighted, and each has a **+ Add food** button.
 - **Water** and **weight** widgets.
