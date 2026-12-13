@@ -40,23 +40,29 @@
   </section>
 
   {# ---- Add form ---- #}
+  {# NOTE: x-data uses single-quote delimiters because tojson emits literal
+     double quotes; the JS strings inside must therefore use "" not ''. #}
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3"
-           x-data="{
-             name: '', minutes: 30, kcal: '',
+           x-data='{
+             name: "", minutes: 30, kcal: "",
              mets: {{ mets | tojson }},
              weight: {{ est_weight_lb }},
              estimate() {
                const m = this.mets.find(x => x.name === this.name);
                if (!m || !this.minutes) return null;
                return Math.round(m.met * (this.weight * 0.453592) * (this.minutes / 60));
+             },
+             syncKcal() {
+               const est = this.estimate();
+               if (est !== null) this.kcal = String(est);
              }
-           }">
+           }'>
     <h2 class="font-semibold">＋ Add exercise</h2>
     <form hx-post="/p/{{ slug }}/exercise" hx-target="#exercise-page" hx-swap="outerHTML" hx-select="#exercise-page"
           class="space-y-3">
       <div>
         <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Exercise</label>
-        <input type="text" name="name" x-model="name" list="met-list" required
+        <input type="text" name="name" x-model="name" @input="syncKcal()" list="met-list" required
                placeholder="Start typing, e.g. Running"
                class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
         <datalist id="met-list">
@@ -68,7 +74,7 @@
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Minutes</label>
-          <input type="number" name="minutes" x-model.number="minutes" step="any" min="1" max="600" required
+          <input type="number" name="minutes" x-model.number="minutes" @input="syncKcal()" step="any" min="1" max="600" required
                  class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
         </div>
         <div>
