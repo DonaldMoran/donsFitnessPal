@@ -49,6 +49,10 @@ CREATE TABLE IF NOT EXISTS foods (
 );
 CREATE INDEX IF NOT EXISTS idx_foods_name ON foods(name);
 CREATE INDEX IF NOT EXISTS idx_foods_barcode ON foods(barcode);
+-- Quick-add list only ever reads user foods (custom / label_photo / off);
+-- this partial index keeps that query off the ~273K imported branded rows.
+CREATE INDEX IF NOT EXISTS idx_foods_user ON foods(profile_id, name)
+    WHERE source <> 'usda_branded';
 
 -- Logged food entries. grams is the source of truth; display units derived.
 CREATE TABLE IF NOT EXISTS entries (

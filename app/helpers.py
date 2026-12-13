@@ -59,11 +59,20 @@ def latest_metric(db, profile_id: int, kind: str = "weight"):
 
 
 def custom_foods(db, profile_id: int) -> list[dict]:
+    """Foods for the dashboard quick-add list: the profile's own foods plus
+    globally shared ones (scanned barcodes). Imported database products
+    (usda_branded) are excluded — those belong to search, not this list."""
+    # UNION ALL instead of "profile_id = ? OR profile_id IS NULL": the OR
+    # defeats idx_foods_user and makes SQLite scan the whole foods table.
+    cols = ("id, name, kcal_per_100g, protein_g_per_100g, carbs_g_per_100g,"
+            " fat_g_per_100g, serving_grams, serving_label")
     rows = db.execute(
-        """SELECT id, name, kcal_per_100g, protein_g_per_100g, carbs_g_per_100g,
-                  fat_g_per_100g, serving_grams, serving_label
-           FROM foods WHERE profile_id = ? OR profile_id IS NULL
-           ORDER BY name""",
+        f"""SELECT {cols} FROM foods
+            WHERE source <> 'usda_branded' AND profile_id = ?
+            UNION ALL
+            SELECT {cols} FROM foods
+            WHERE source <> 'usda_branded' AND profile_id IS NULL
+            ORDER BY name""",
         (profile_id,)).fetchall()
     return [dict(r) for r in rows]
 
