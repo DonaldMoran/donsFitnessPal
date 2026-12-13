@@ -19,7 +19,7 @@
 
   {# ---- Inputs ---- #}
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
-    <form hx-post="/p/{{ slug }}/plan" hx-target="#plan-page" hx-swap="outerHTML"
+    <form hx-post="/p/{{ slug }}/plan" hx-target="#plan-page" hx-swap="outerHTML" hx-select="#plan-page"
           class="space-y-3">
       <div>
         <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Activity level</label>
@@ -116,36 +116,44 @@
   {% endif %}
 
   {% endif %}
-</div>
-{% endblock %}
 
-{% block scripts %}
-{% if plan and plan.chart %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
-<script>
-const chartData = {{ plan.chart | tojson }};
-new Chart(document.getElementById('planChart'), {
-  type: 'line',
-  data: {
-    labels: chartData.labels.map((d, i) => i === 0 ? 'Today' : d),
-    datasets: [{
-      data: chartData.weights,
-      borderColor: '#10b981',
-      backgroundColor: 'rgba(16, 185, 129, 0.1)',
-      fill: true,
-      tension: 0.3,
-      pointRadius: 0,
-    }]
-  },
-  options: {
-    responsive: true,
-    plugins: { legend: { display: false } },
-    scales: {
-      x: { ticks: { maxTicksLimit: 8 } },
-      y: { title: { display: true, text: 'lb' } }
-    }
-  }
-});
-</script>
-{% endif %}
+  {# ---- Prediction chart init ---- #}
+  {# Inside #plan-page so htmx re-runs this after every hx-select swap. #}
+  {# IIFE: top-level const/let would collide when the script re-executes #}
+  {# after a swap ("Identifier has already been declared"). Chart.js is #}
+  {# loaded globally by base.html and survives swaps, so no CDN tag here. #}
+  {% if plan and plan.chart %}
+  <script>
+  (function () {
+    if (!window.Chart) return;
+    if (window._planChart) { window._planChart.destroy(); window._planChart = null; }
+    const el = document.getElementById('planChart');
+    if (!el) return;
+    const chartData = {{ plan.chart | tojson }};
+    window._planChart = new Chart(el, {
+      type: 'line',
+      data: {
+        labels: chartData.labels.map((d, i) => i === 0 ? 'Today' : d),
+        datasets: [{
+          data: chartData.weights,
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16, 185, 129, 0.1)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 0,
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { maxTicksLimit: 8 } },
+          y: { title: { display: true, text: 'lb' } }
+        }
+      }
+    });
+  })();
+  </script>
+  {% endif %}
+</div>
 {% endblock %}

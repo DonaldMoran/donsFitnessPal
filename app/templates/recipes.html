@@ -27,7 +27,7 @@
           </p>
         </div>
         <button hx-post="/p/{{ slug }}/recipes/{{ r.id }}/delete"
-                hx-target="#recipes-page" hx-swap="outerHTML" hx-confirm="Delete “{{ r.name }}”?"
+                hx-target="#recipes-page" hx-swap="outerHTML" hx-select="#recipes-page" hx-confirm="Delete “{{ r.name }}”?"
                 class="shrink-0 w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 text-lg leading-none"
                 title="Delete recipe">&times;</button>
       </div>
@@ -50,7 +50,7 @@
         </div>
       </div>
       <form hx-post="/p/{{ slug }}/recipes/{{ r.id }}/log"
-            hx-target="#recipes-page" hx-swap="outerHTML"
+            hx-target="#recipes-page" hx-swap="outerHTML" hx-select="#recipes-page"
             class="flex gap-2 mt-3">
         <select name="meal" class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm">
           {% for meal in meals %}
@@ -130,7 +130,7 @@
              totalGrams() { return Math.round(this.added.reduce((s, i) => s + (+i.grams || 0), 0)); }
            }">
     <h2 class="font-semibold mb-3">＋ New recipe</h2>
-    <form hx-post="/p/{{ slug }}/recipes" hx-target="#recipes-page" hx-swap="outerHTML"
+    <form hx-post="/p/{{ slug }}/recipes" hx-target="#recipes-page" hx-swap="outerHTML" hx-select="#recipes-page"
           class="space-y-3">
       <div class="grid grid-cols-3 gap-2">
         <div class="col-span-2">

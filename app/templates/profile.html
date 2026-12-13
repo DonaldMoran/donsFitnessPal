@@ -315,7 +315,7 @@
                   title="Copy this item" aria-label="Copy {{ e.name_snapshot }}">
             <i data-lucide="copy" class="w-4 h-4 pointer-events-none"></i></button>
           <button hx-post="/p/{{ slug }}/entry/{{ e.id }}/delete"
-                  hx-target="#dashboard" hx-swap="outerHTML"
+                  hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard"
                   class="w-11 h-11 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 flex items-center justify-center"
                   title="Remove" aria-label="Remove {{ e.name_snapshot }}">
             <i data-lucide="x" class="w-5 h-5 pointer-events-none"></i></button>
@@ -327,7 +327,7 @@
 
     {# ---- Add-food form: typeahead lookup over custom/USDA/branded foods ---- #}
     <div x-show="open" x-cloak class="px-5 py-4 border-t border-gray-100 dark:border-gray-700">
-      <form hx-post="/p/{{ slug }}/entry" hx-target="#dashboard" hx-swap="outerHTML"
+      <form hx-post="/p/{{ slug }}/entry" hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard"
             class="space-y-3">
         <input type="hidden" name="meal" value="{{ meal }}">
         <input type="hidden" name="kind" :value="sel ? sel.kind : 'custom'">
@@ -521,12 +521,12 @@
         {% if goals.water_oz %}<span class="text-sm font-normal text-gray-400">/ {{ goals.water_oz | round|int }} oz goal</span>{% endif %}</p>
       <div class="flex gap-2">
         {% for oz in [8, 12, 24] %}
-        <form hx-post="/p/{{ slug }}/water" hx-target="#dashboard" hx-swap="outerHTML">
+        <form hx-post="/p/{{ slug }}/water" hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard">
           <input type="hidden" name="ounces" value="{{ oz }}">
           <button class="bg-gray-100 dark:bg-gray-700 rounded-lg px-4 py-2 font-semibold hover:bg-gray-200 dark:hover:bg-gray-600">+{{ oz }}</button>
         </form>
         {% endfor %}
-        <form hx-post="/p/{{ slug }}/water/undo" hx-target="#dashboard" hx-swap="outerHTML" class="ml-auto">
+        <form hx-post="/p/{{ slug }}/water/undo" hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard" class="ml-auto">
           <button class="text-sm text-gray-400 hover:underline">undo last</button>
         </form>
       </div>
@@ -546,7 +546,7 @@
         <a href="/p/{{ slug }}/plan" class="text-accent hover:underline">· plan →</a>
       </p>
       {% endif %}
-      <form hx-post="/p/{{ slug }}/weight" hx-target="#dashboard" hx-swap="outerHTML" class="flex gap-2">
+      <form hx-post="/p/{{ slug }}/weight" hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard" class="flex gap-2">
         <input type="number" name="value" step="0.1" min="1" max="1500" placeholder="Today's weight (lb)" required
                class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
         <button class="bg-accent text-white rounded-lg px-4 font-semibold">Log</button>
@@ -582,10 +582,10 @@
     <span>{{ toast }}</span>
     {% if undo_id %}
     <button hx-post="/p/{{ slug }}/entry/{{ undo_id }}/restore"
-            hx-target="#dashboard" hx-swap="outerHTML"
+            hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard"
             class="font-semibold text-emerald-400 dark:text-emerald-600">Undo</button>
     {% elif undo_ids %}
-    <form hx-post="/p/{{ slug }}/copy/undo" hx-target="#dashboard" hx-swap="outerHTML">
+    <form hx-post="/p/{{ slug }}/copy/undo" hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard">
       <input type="hidden" name="ids" value="{{ undo_ids | join(',') }}">
       <input type="hidden" name="target" value="{{ undo_target }}">
       <button type="submit"

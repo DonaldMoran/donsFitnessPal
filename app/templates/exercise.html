@@ -28,7 +28,7 @@
             {{ e.minutes | round(0) | int }} min · <b>{{ e.kcal | round | int }}</b> Cal</p>
         </div>
         <button hx-post="/p/{{ slug }}/exercise/{{ e.id }}/delete"
-                hx-target="#exercise-page" hx-swap="outerHTML"
+                hx-target="#exercise-page" hx-swap="outerHTML" hx-select="#exercise-page"
                 class="shrink-0 w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 text-lg leading-none"
                 title="Remove">&times;</button>
       </li>
@@ -52,7 +52,7 @@
              }
            }">
     <h2 class="font-semibold">＋ Add exercise</h2>
-    <form hx-post="/p/{{ slug }}/exercise" hx-target="#exercise-page" hx-swap="outerHTML"
+    <form hx-post="/p/{{ slug }}/exercise" hx-target="#exercise-page" hx-swap="outerHTML" hx-select="#exercise-page"
           class="space-y-3">
       <div>
         <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Exercise</label>
