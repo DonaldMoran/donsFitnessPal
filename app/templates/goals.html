@@ -13,19 +13,24 @@
         class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-4">
     {% for label, name, val, step in [
         ('Daily calorie target', 'calorie_target', goals.calorie_target, 50),
-        ('Protein (g)', 'protein_g', goals.protein_g, 5),
-        ('Carbs (g)', 'carbs_g', goals.carbs_g, 5),
-        ('Fat (g)', 'fat_g', goals.fat_g, 5),
+        ('Protein (% of calories)', 'protein_pct', goals.protein_pct, 5),
+        ('Carbs (% of calories)', 'carbs_pct', goals.carbs_pct, 5),
+        ('Fat (% of calories)', 'fat_pct', goals.fat_pct, 5),
         ('Water (oz)', 'water_oz', goals.water_oz, 4),
         ('Weight goal (lb)', 'weight_target_lb', goals.weight_target_lb, 1),
     ] %}
     <label class="block">
       <span class="text-sm font-medium">{{ label }}</span>
       <input type="number" name="{{ name }}" step="{{ step }}" min="0"
+             {% if name.endswith('_pct') %}max="100"{% endif %}
              value="{{ val if val else '' }}"
              class="mt-1 w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
     </label>
     {% endfor %}
+    <p class="text-xs text-gray-400">
+      Macro splits are percentages of your daily calorie goal — e.g. 30%
+      protein at 1,500 Cal = 112 g. The dashboard bars convert back to grams.
+    </p>
     <button class="w-full bg-accent text-white rounded-lg py-3 font-semibold">Save goals</button>
   </form>
 </div>

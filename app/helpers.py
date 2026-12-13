@@ -20,6 +20,30 @@ def get_goals(db, profile_id: int) -> dict:
     return dict(row) if row else {}
 
 
+# Calories per gram of macro nutrient (Atwater).
+KCAL_PER_G = {"protein": 4.0, "carbs": 4.0, "fat": 9.0}
+
+
+def macro_targets(goals: dict) -> dict:
+    """Gram targets per macro for display.
+
+    Goals are captured as percentages of the calorie target; convert with
+    Atwater factors. Falls back to legacy gram goals when no % is set.
+    """
+    cal = goals.get("calorie_target")
+    out = {}
+    for key, kcal in KCAL_PER_G.items():
+        pct = goals.get(f"{key}_pct")
+        grams = goals.get(f"{key}_g")
+        if pct and cal:
+            out[key] = cal * pct / 100.0 / kcal
+        elif grams:
+            out[key] = grams
+        else:
+            out[key] = None
+    return out
+
+
 def day_totals(db, profile_id: int, day: str) -> dict:
     row = db.execute(
         """SELECT COALESCE(SUM(kcal),0) kcal,

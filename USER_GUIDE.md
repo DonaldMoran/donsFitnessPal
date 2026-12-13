@@ -98,9 +98,11 @@ informational; the calorie ring tracks what you eat, not what you burn.
 
 ## Goals
 
-Under **Goals**, set daily targets for calories, protein, carbs, and fat.
-There are no artificial limits — set whatever your doctor or coach says.
-The dashboard ring and bars update to match.
+Under **Goals**, set your daily calorie target, then split it into percentages
+for protein, carbs, and fat (e.g. 30% protein). The dashboard converts the
+percentages back to grams — 30% of 1,500 Cal is 112 g protein. There are no
+artificial limits; set whatever your doctor or coach says. The dashboard ring
+and bars update to match.
 
 ## Trends
 
@@ -114,9 +116,11 @@ The dashboard ring and bars update to match.
 
 The **Weight plan** page projects where your weight is heading over 30, 90,
 180, or 365 days. It uses a real metabolic model (Mifflin-St Jeor + your
-activity level), not the naive "3,500 calories = 1 pound" shortcut, and shows
-what it takes to reach a target weight. It's a planning tool, not a promise —
-bodies adapt.
+activity level), not the naive "3,500 calories = 1 pound" shortcut. If you've
+set a daily calorie goal, the plan projects at that intake — the table shows
+whether your goal reaches the target weight in time, and if not, what faster
+pace would. No calorie goal? It suggests an intake for each horizon. It's a
+planning tool, not a promise — bodies adapt.
 
 ## Settings
 

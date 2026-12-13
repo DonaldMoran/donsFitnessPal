@@ -11,7 +11,7 @@ from .config import AppConfig
 from .db import get_db
 from .helpers import (MEALS, bmi_info, custom_foods, day_entries,
                       day_exercise_kcal, day_totals, get_goals, get_profile,
-                      latest_metric, water_total_oz)
+                      latest_metric, macro_targets, water_total_oz)
 from .units import default_meal_for_hour
 
 router = APIRouter(prefix="/p")
@@ -25,6 +25,7 @@ def _dashboard_ctx(db, profile, slug: str) -> dict:
     today = datetime.now().strftime("%Y-%m-%d")
     lw = latest_metric(db, pid)
     weight = lw["value"] if lw else None
+    goals = get_goals(db, pid)
     return {
         "profile": dict(profile),
         "slug": slug,
@@ -32,7 +33,8 @@ def _dashboard_ctx(db, profile, slug: str) -> dict:
         "totals": day_totals(db, pid, today),
         "entries": day_entries(db, pid, today),
         "meals": MEALS,
-        "goals": get_goals(db, pid),
+        "goals": goals,
+        "macro_targets": macro_targets(goals),
         "water_oz": round(water_total_oz(db, pid, today), 1),
         "latest_weight": dict(lw) if lw else None,
         "exercise_kcal": round(day_exercise_kcal(db, pid, today)),
@@ -71,9 +73,9 @@ async def goals_page(request: Request, slug: str):
 @router.post("/{slug}/goals", response_class=HTMLResponse)
 async def save_goals(request: Request, slug: str,
                      calorie_target: float = Form(0),
-                     protein_g: float = Form(0),
-                     carbs_g: float = Form(0),
-                     fat_g: float = Form(0),
+                     protein_pct: float = Form(0),
+                     carbs_pct: float = Form(0),
+                     fat_pct: float = Form(0),
                      water_oz: float = Form(0),
                      weight_target_lb: float = Form(0)):
     def num(v):
@@ -81,17 +83,19 @@ async def save_goals(request: Request, slug: str,
     with get_db(config.db_path) as db:
         pid = get_profile(db, slug)["id"]
         db.execute(
-            """INSERT INTO goals (profile_id, calorie_target, protein_g, carbs_g,
-                   fat_g, water_oz, weight_target_lb, updated_at)
+            """INSERT INTO goals (profile_id, calorie_target, protein_pct,
+                   carbs_pct, fat_pct, water_oz, weight_target_lb, updated_at)
                VALUES (?,?,?,?,?,?,?, datetime('now'))
                ON CONFLICT(profile_id) DO UPDATE SET
                  calorie_target=excluded.calorie_target,
-                 protein_g=excluded.protein_g, carbs_g=excluded.carbs_g,
-                 fat_g=excluded.fat_g, water_oz=excluded.water_oz,
+                 protein_pct=excluded.protein_pct,
+                 carbs_pct=excluded.carbs_pct,
+                 fat_pct=excluded.fat_pct,
+                 water_oz=excluded.water_oz,
                  weight_target_lb=excluded.weight_target_lb,
                  updated_at=datetime('now')""",
-            (pid, num(calorie_target), num(protein_g), num(carbs_g),
-             num(fat_g), num(water_oz), num(weight_target_lb)))
+            (pid, num(calorie_target), num(protein_pct), num(carbs_pct),
+             num(fat_pct), num(water_oz), num(weight_target_lb)))
     return await goals_page(request, slug)
 
 

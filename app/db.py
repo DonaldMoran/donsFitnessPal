@@ -29,6 +29,11 @@ _MIGRATIONS = [
     "ALTER TABLE recipe_ingredients ADD COLUMN protein_g_per_100g REAL",
     "ALTER TABLE recipe_ingredients ADD COLUMN carbs_g_per_100g REAL",
     "ALTER TABLE recipe_ingredients ADD COLUMN fat_g_per_100g REAL",
+    # Macro goals as percentages of the daily calorie target (grams columns
+    # stay for compatibility; the goals form now captures % splits).
+    "ALTER TABLE goals ADD COLUMN protein_pct REAL",
+    "ALTER TABLE goals ADD COLUMN carbs_pct REAL",
+    "ALTER TABLE goals ADD COLUMN fat_pct REAL",
 ]
 
 

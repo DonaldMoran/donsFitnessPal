@@ -72,13 +72,14 @@
       </div>
     </div>
     <div class="grid grid-cols-3 gap-3 text-center text-sm">
-      {% for label, key, target in [('Protein','protein','protein_g'), ('Carbs','carbs','carbs_g'), ('Fat','fat','fat_g')] %}
+      {% for label, key in [('Protein','protein'), ('Carbs','carbs'), ('Fat','fat')] %}
+      {% set target = macro_targets[key] %}
       <div class="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-2">
         <p class="text-xl font-bold">{{ totals[key] | round|int }}g</p>
-        <p class="text-gray-500 dark:text-gray-400">{{ label }}{% if goals[target] %} / {{ goals[target] | round|int }}g{% endif %}</p>
-        {% if goals[target] %}
+        <p class="text-gray-500 dark:text-gray-400">{{ label }}{% if target %} / {{ target | round|int }}g{% endif %}</p>
+        {% if target %}
         <div class="h-1.5 bg-gray-100 dark:bg-gray-600 rounded-full overflow-hidden mt-1.5">
-          <div class="h-full bg-accent rounded-full" style="width: {{ [totals[key] / goals[target] * 100, 100] | min | round }}%"></div>
+          <div class="h-full bg-accent rounded-full" style="width: {{ [totals[key] / target * 100, 100] | min | round }}%"></div>
         </div>
         {% endif %}
       </div>

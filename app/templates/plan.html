@@ -47,6 +47,7 @@
       </div>
       <p class="text-xs text-gray-400">
         Current: {{ weight_lb }} lb · estimated maintenance: {{ plan.tdee if plan else '—' }} Cal/day
+        {% if goal_kcal %}· your goal: {{ goal_kcal | round|int }} Cal/day{% endif %}
       </p>
       <button class="w-full bg-accent text-white rounded-lg px-5 py-3 font-semibold">Update plan</button>
     </form>
@@ -62,6 +63,13 @@
   {# ---- Horizon table ---- #}
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
     <h2 class="font-semibold mb-3">What it takes</h2>
+    {% if goal_kcal %}
+    <p class="text-xs text-gray-400 -mt-2 mb-3">
+      Projected at your daily goal of {{ goal_kcal | round|int }} Cal/day.
+      {% if goal_clamped %}(That's below the 1,200 Cal safety floor, so
+      projections use 1,200.){% endif %}
+    </p>
+    {% endif %}
     <table class="w-full text-sm">
       <thead>
         <tr class="text-left text-gray-500 dark:text-gray-400">
@@ -79,7 +87,12 @@
           <td class="py-2">{{ row.end_weight }} lb</td>
           <td class="py-2">
             {% if row.reached %}✓ {{ row.date }}
-            {% else %}<span class="text-gray-400">not in time</span>{% endif %}
+            {% else %}<span class="text-gray-400">not in time</span>
+              {% if row.faster %}
+              <span class="block text-xs font-normal text-gray-400">
+                ~{{ row.faster.intake }} Cal/day → {{ row.faster.date }}</span>
+              {% endif %}
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -87,8 +100,8 @@
     </table>
     <p class="text-xs text-gray-400 mt-3">
       Estimates from a standard metabolic model — real results vary. Never eat
-      below 1,200 Cal/day; if a date says “not in time,” the pace is already
-      at the safe floor.
+      below 1,200 Cal/day{% if not goal_kcal %}; if a date says “not in time,”
+      the pace is already at the safe floor{% endif %}.
     </p>
   </section>
   {% elif plan %}

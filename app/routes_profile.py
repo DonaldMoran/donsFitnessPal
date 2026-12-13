@@ -112,6 +112,13 @@ def _plan(request: Request, slug: str, activity: float = 1.375,
     age = _age(profile["birth_year"])
     sex = profile["sex"]
 
+    # When a daily calorie goal is set, the plan projects at that intake
+    # instead of suggesting an aggressive deficit. 1,200 Cal stays as the
+    # safety floor even then.
+    goal_kcal = goals.get("calorie_target")
+    planned_intake = max(float(goal_kcal), 1200.0) if goal_kcal else None
+    goal_clamped = bool(goal_kcal and goal_kcal < 1200.0)
+
     plan = None
     if weight:
         if target is None:
@@ -123,18 +130,43 @@ def _plan(request: Request, slug: str, activity: float = 1.375,
             if target is None:
                 rows.append({"label": label, "days": days})
                 continue
-            delta, intake = suggest_delta(weight, tdee_kcal, target, days)
-            intake = max(intake, 1200.0)  # honest floor; date may slip
-            series = project(weight, tdee_kcal, tdee_kcal - intake, days)
-            reached = first_day_reaching(series, target, losing)
-            rows.append({
-                "label": label, "days": days,
-                "intake": round(intake),
-                "end_weight": round(series[-1][1], 1),
-                "reached": reached is not None,
-                "date": format_date(reached) if reached is not None else None,
-            })
-        # Chart series for the chosen horizon at its suggested intake.
+            if planned_intake is not None:
+                intake = planned_intake
+                series = project(weight, tdee_kcal, tdee_kcal - intake, days)
+                reached = first_day_reaching(series, target, losing)
+                row = {
+                    "label": label, "days": days,
+                    "intake": round(intake),
+                    "end_weight": round(series[-1][1], 1),
+                    "reached": reached is not None,
+                    "date": format_date(reached) if reached is not None else None,
+                }
+                if reached is None:
+                    # Secondary info: the fastest safe pace that would make
+                    # the target within this horizon, if it beats the goal.
+                    _, sug_intake = suggest_delta(weight, tdee_kcal, target, days)
+                    sug = max(sug_intake, 1200.0)
+                    if sug < intake:
+                        s_series = project(weight, tdee_kcal, tdee_kcal - sug,
+                                           days)
+                        s_reached = first_day_reaching(s_series, target, losing)
+                        if s_reached is not None:
+                            row["faster"] = {"intake": round(sug),
+                                             "date": format_date(s_reached)}
+                rows.append(row)
+            else:
+                delta, intake = suggest_delta(weight, tdee_kcal, target, days)
+                intake = max(intake, 1200.0)  # honest floor; date may slip
+                series = project(weight, tdee_kcal, tdee_kcal - intake, days)
+                reached = first_day_reaching(series, target, losing)
+                rows.append({
+                    "label": label, "days": days,
+                    "intake": round(intake),
+                    "end_weight": round(series[-1][1], 1),
+                    "reached": reached is not None,
+                    "date": format_date(reached) if reached is not None else None,
+                })
+        # Chart series for the chosen horizon at its planned intake.
         row = next((r for r in rows if r["days"] == horizon), None)
         chart = None
         if row and target is not None:
@@ -156,6 +188,8 @@ def _plan(request: Request, slug: str, activity: float = 1.375,
         "horizon": horizon,
         "activity_levels": ACTIVITY_LEVELS,
         "horizons": HORIZONS,
+        "goal_kcal": goal_kcal,
+        "goal_clamped": goal_clamped,
         "plan": plan,
         "toast": "",
         "warning": "",
