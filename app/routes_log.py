@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
@@ -21,6 +21,7 @@ config: AppConfig = None
 
 def _dashboard(request: Request, slug: str, toast: str = "",
                warning: str = "", undo_id: int | None = None,
+               undo_ids: list[int] | None = None, undo_target: str = "",
                status_code: int = 200):
     from .routes_pages import _dashboard_ctx
     with get_db(config.db_path) as db:
@@ -32,6 +33,8 @@ def _dashboard(request: Request, slug: str, toast: str = "",
         ctx["toast"] = toast
         ctx["warning"] = warning
         ctx["undo_id"] = undo_id
+        ctx["undo_ids"] = undo_ids
+        ctx["undo_target"] = undo_target or slug
     return templates.TemplateResponse(request, "profile.html", ctx,
                                       status_code=status_code)
 
@@ -224,6 +227,152 @@ async def restore_entry(request: Request, slug: str, entry_id: int):
                       profile_id = (SELECT id FROM profiles WHERE slug = ?)""",
                    (entry_id, slug))
     return _dashboard(request, slug, toast="Restored")
+
+
+@router.post("/{slug}/copy", response_class=HTMLResponse)
+async def copy_entries(request: Request, slug: str,
+                       mode: str = Form("meal"),
+                       meal: str = Form(""),
+                       entry_id: str = Form("0"),
+                       target: str = Form("date"),
+                       target_meal: str = Form(""),
+                       target_date: str = Form(""),
+                       days: str = Form("1"),
+                       weekdays: str = Form("0"),
+                       target_profile: str = Form("")):
+    """Duplicate logged entries.
+
+    mode: 'entry' (one row), 'meal' (one meal today), or 'day' (all of
+    today). target: 'same_day', 'date' (target_date), or 'repeat'
+    (target_date + the next `days` days, capped at 31, optionally
+    weekdays only). Copies keep the original time-of-day and can land
+    in another meal and/or another profile. Deleted source rows are
+    never copied.
+    """
+    today = datetime.now().strftime("%Y-%m-%d")
+    # Lenient parsing — blank/garbage form fields must never 422.
+    try:
+        entry_id_n = int(str(entry_id).strip())
+    except ValueError:
+        entry_id_n = 0
+    try:
+        days_n = max(1, min(int(str(days).strip()), 31))
+    except ValueError:
+        days_n = 1
+    only_weekdays = str(weekdays).strip() in ("1", "true", "on")
+    with get_db(config.db_path) as db:
+        profile = get_profile(db, slug)
+        if profile is None:
+            return _dashboard(request, slug, status_code=404)
+        pid = profile["id"]
+
+        # Destination profile (cross-profile copy); refs stay as-is since
+        # entries.food_id etc. are write-only snapshots.
+        dest_pid, dest_name = pid, profile["name"]
+        if target_profile and target_profile != slug:
+            dest = get_profile(db, target_profile)
+            if dest is None:
+                return _dashboard(request, slug,
+                                  warning="That profile doesn't exist.")
+            dest_pid, dest_name = dest["id"], dest["name"]
+
+        # ---- Source rows (today; the dashboard only shows today) ----
+        if mode == "entry":
+            rows = db.execute(
+                """SELECT * FROM entries WHERE id = ? AND profile_id = ?
+                   AND deleted_at IS NULL""", (entry_id_n, pid)).fetchall()
+        elif mode == "day":
+            rows = db.execute(
+                """SELECT * FROM entries WHERE profile_id = ?
+                   AND date(logged_at) = ? AND deleted_at IS NULL
+                   ORDER BY logged_at""", (pid, today)).fetchall()
+        else:
+            if meal not in MEALS:
+                return _dashboard(request, slug, warning="Unknown meal.")
+            rows = db.execute(
+                """SELECT * FROM entries WHERE profile_id = ? AND meal = ?
+                   AND date(logged_at) = ? AND deleted_at IS NULL
+                   ORDER BY logged_at""", (pid, meal, today)).fetchall()
+        if not rows:
+            return _dashboard(request, slug,
+                              warning="Nothing to copy — no entries there yet.")
+
+        dest_meal = target_meal if target_meal in MEALS else ""
+
+        # ---- Target dates ----
+        if target == "same_day":
+            dates = [today]
+        else:
+            try:
+                start = datetime.strptime(target_date.strip(), "%Y-%m-%d")
+            except ValueError:
+                return _dashboard(request, slug, warning="Pick a valid date.")
+            n = days_n if target == "repeat" else 1
+            dates = []
+            for i in range(n):
+                d = start + timedelta(days=i)
+                if only_weekdays and d.weekday() >= 5:  # skip Sat/Sun
+                    continue
+                dates.append(d.strftime("%Y-%m-%d"))
+            if not dates:
+                return _dashboard(request, slug,
+                                  warning="No weekdays in that range.")
+
+        # ---- Insert copies: keep time-of-day, swap the date ----
+        ids = []
+        for date_str in dates:
+            for r in rows:
+                m = r["meal"] if (mode == "day" or not dest_meal) else dest_meal
+                parts = r["logged_at"].split(" ", 1)
+                clock = parts[1] if len(parts) == 2 else "12:00:00"
+                cur = db.execute(
+                    """INSERT INTO entries (profile_id, meal, food_id,
+                           usda_fdc_id, off_product_id, name_snapshot, grams,
+                           kcal, protein_g, carbs_g, fat_g, logged_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (dest_pid, m, r["food_id"], r["usda_fdc_id"],
+                     r["off_product_id"], r["name_snapshot"], r["grams"],
+                     r["kcal"], r["protein_g"], r["carbs_g"], r["fat_g"],
+                     f"{date_str} {clock}"))
+                ids.append(cur.lastrowid)
+
+        # ---- Toast summary ----
+        if target == "same_day":
+            when = "today"
+        elif len(dates) == 1:
+            d = datetime.strptime(dates[0], "%Y-%m-%d")
+            when = f"on {d:%b} {d.day}"
+        else:
+            when = f"over {len(dates)} days"
+        src = (rows[0]["name_snapshot"] if mode == "entry"
+               else meal if mode == "meal" else "the whole day")
+        if mode != "day" and dest_meal:
+            src = f"{src} → {dest_meal}"
+        n = len(ids)
+        toast = f"Copied {src} · {n} {'entry' if n == 1 else 'entries'} {when}"
+        if dest_pid != pid:
+            toast += f" to {dest_name}"
+    return _dashboard(request, slug, toast=toast, undo_ids=ids,
+                      undo_target=slug if dest_pid == pid else target_profile)
+
+
+@router.post("/{slug}/copy/undo", response_class=HTMLResponse)
+async def undo_copy(request: Request, slug: str,
+                    ids: str = Form(""), target: str = Form("")):
+    """Soft-delete exactly the rows a copy inserted."""
+    id_list = [int(x) for x in ids.split(",") if x.strip().isdigit()]
+    with get_db(config.db_path) as db:
+        profile = get_profile(db, slug)
+        if profile is None:
+            return _dashboard(request, slug, status_code=404)
+        dest = get_profile(db, target) if target else profile
+        if id_list and dest is not None:
+            marks = ",".join("?" * len(id_list))
+            db.execute(
+                f"""UPDATE entries SET deleted_at = datetime('now')
+                    WHERE id IN ({marks}) AND profile_id = ?""",
+                (*id_list, dest["id"]))
+    return _dashboard(request, slug, toast="Copy undone")
 
 
 @router.post("/{slug}/water", response_class=HTMLResponse)

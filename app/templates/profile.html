@@ -31,7 +31,85 @@
   </div>
 
   {# ---- Today's summary ---- #}
-  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-4">
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-4"
+           x-data="{ dayCopyOpen: false, dayTarget: 'date', dayDate: '{{ tomorrow }}',
+                    dayDays: 3, dayWeekdays: false }">
+    <div class="flex items-center justify-between">
+      <h2 class="font-semibold text-gray-500 dark:text-gray-400 text-sm uppercase tracking-wide">Today</h2>
+      <button @click="dayCopyOpen = true"
+              class="flex items-center gap-1.5 text-sm font-semibold text-gray-400 hover:text-accent min-h-[44px] px-2">
+        <i data-lucide="copy" class="w-4 h-4 pointer-events-none"></i>Copy whole day</button>
+    </div>
+
+    {# ---- Whole-day copy sheet ---- #}
+    <div x-show="dayCopyOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-end justify-center">
+      <div class="absolute inset-0 bg-black/40" @click="dayCopyOpen = false"></div>
+      <div class="relative w-full max-w-lg bg-white dark:bg-gray-800 rounded-t-2xl p-5 pb-8 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-semibold">Copy today's entries <span class="text-sm font-normal text-gray-400">· where to?</span></h3>
+          <button @click="dayCopyOpen = false" aria-label="Close"
+                  class="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+            <i data-lucide="x" class="w-5 h-5 pointer-events-none"></i></button>
+        </div>
+
+        <form method="post" action="/p/{{ slug }}/copy" class="space-y-4">
+          <input type="hidden" name="mode" value="day">
+          <input type="hidden" name="weekdays" :value="dayWeekdays ? 1 : 0">
+          <input type="hidden" name="target" :value="dayTarget">
+
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" @click="dayTarget = 'same_day'"
+                    :class="dayTarget === 'same_day' ? 'bg-accent text-white border-accent' : 'border-gray-200 dark:border-gray-600'"
+                    class="min-h-[44px] rounded-lg border text-sm font-semibold">Today</button>
+            <button type="button" @click="dayTarget = 'date'"
+                    :class="dayTarget === 'date' ? 'bg-accent text-white border-accent' : 'border-gray-200 dark:border-gray-600'"
+                    class="min-h-[44px] rounded-lg border text-sm font-semibold">A date</button>
+            <button type="button" @click="dayTarget = 'repeat'"
+                    :class="dayTarget === 'repeat' ? 'bg-accent text-white border-accent' : 'border-gray-200 dark:border-gray-600'"
+                    class="min-h-[44px] rounded-lg border text-sm font-semibold">Repeat</button>
+          </div>
+
+          <div x-show="dayTarget !== 'same_day'" class="space-y-3">
+            <label class="block">
+              <span class="text-sm text-gray-500 dark:text-gray-400">Start date</span>
+              <input type="date" name="target_date" x-model="dayDate" min="{{ today }}"
+                     class="mt-1 w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 min-h-[44px]">
+            </label>
+            <div x-show="dayTarget === 'repeat'" class="flex items-center gap-3">
+              <label class="flex items-center gap-2">
+                <span class="text-sm text-gray-500 dark:text-gray-400">Next</span>
+                <input type="number" name="days" x-model="dayDays" min="1" max="31"
+                       class="w-20 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 min-h-[44px]">
+                <span class="text-sm text-gray-500 dark:text-gray-400">days</span>
+              </label>
+              <label class="flex items-center gap-2 ml-auto">
+                <input type="checkbox" x-model="dayWeekdays" class="w-5 h-5 rounded accent-current text-accent">
+                <span class="text-sm">Mon–Fri only</span>
+              </label>
+            </div>
+          </div>
+
+          {% if all_profiles | length > 1 %}
+          <label class="block">
+            <span class="text-sm text-gray-500 dark:text-gray-400">Copy to profile</span>
+            <select name="target_profile"
+                    class="mt-1 w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 min-h-[44px]">
+              <option value="">Just me ({{ profile.name }})</option>
+              {% for p in all_profiles %}
+                {% if p.slug != slug %}<option value="{{ p.slug }}">{{ p.name }}</option>{% endif %}
+              {% endfor %}
+            </select>
+          </label>
+          {% endif %}
+
+          <button type="submit"
+                  class="w-full bg-accent text-white rounded-lg py-3 min-h-[44px] font-semibold">
+            Copy</button>
+        </form>
+      </div>
+    </div>
+
     {% set circ = 263.9 %}
     <div class="flex items-center gap-5">
       {% if goals.calorie_target %}
@@ -166,6 +244,14 @@
            x-data="{
              open: false, mode: 'search', q: '', results: [], _req: 0,
              sel: null, qty: 1, unit: 'g',
+             copyOpen: false, copyMode: 'meal', copyEntryId: 0,
+             copyTarget: 'date', copyDate: '{{ tomorrow }}', copyDays: 3,
+             copyWeekdays: false, copyMeal: '', copyProfile: '',
+             openCopy(mode, entryId) {
+               this.copyMode = mode; this.copyEntryId = entryId || 0;
+               this.copyTarget = 'date'; this.copyMeal = '';
+               this.copyOpen = true;
+             },
              search() {
                const query = this.q.trim();
                if (query.length < 2) { this.results = []; return; }
@@ -201,8 +287,14 @@
       <h2 class="font-semibold capitalize {% if meal == default_meal %}text-accent{% endif %}">
         {{ meal }}{% if meal == default_meal %} <span class="text-xs font-normal text-gray-400">· now</span>{% endif %}
       </h2>
-      <button @click="open = !open; $nextTick(() => { if (open && $refs.qInput) $refs.qInput.focus() })"
-              class="text-accent font-semibold text-sm">+ Add food</button>
+      <div class="flex items-center">
+        <button @click="openCopy('meal')"
+                class="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:text-accent hover:bg-gray-100 dark:hover:bg-gray-700"
+                title="Copy this meal" aria-label="Copy {{ meal }}">
+          <i data-lucide="copy" class="w-5 h-5 pointer-events-none"></i></button>
+        <button @click="open = !open; $nextTick(() => { if (open && $refs.qInput) $refs.qInput.focus() })"
+                class="text-accent font-semibold text-sm">+ Add food</button>
+      </div>
     </div>
 
     {% if meal_entries %}
@@ -214,11 +306,17 @@
           <p class="text-sm text-gray-500 dark:text-gray-400">
             {{ e.grams | round(0) | int }} g · <b>{{ e.kcal | round | int }}</b> Cal</p>
         </div>
-        <button hx-post="/p/{{ slug }}/entry/{{ e.id }}/delete"
-                hx-target="#dashboard" hx-swap="outerHTML"
-                class="shrink-0 w-11 h-11 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 flex items-center justify-center"
-                title="Remove" aria-label="Remove {{ e.name_snapshot }}">
-          <i data-lucide="x" class="w-5 h-5 pointer-events-none"></i></button>
+        <div class="shrink-0 flex items-center">
+          <button @click="openCopy('entry', {{ e.id }})"
+                  class="w-11 h-11 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-blue-100 hover:text-accent flex items-center justify-center"
+                  title="Copy this item" aria-label="Copy {{ e.name_snapshot }}">
+            <i data-lucide="copy" class="w-4 h-4 pointer-events-none"></i></button>
+          <button hx-post="/p/{{ slug }}/entry/{{ e.id }}/delete"
+                  hx-target="#dashboard" hx-swap="outerHTML"
+                  class="w-11 h-11 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 flex items-center justify-center"
+                  title="Remove" aria-label="Remove {{ e.name_snapshot }}">
+            <i data-lucide="x" class="w-5 h-5 pointer-events-none"></i></button>
+        </div>
       </li>
       {% endfor %}
     </ul>
@@ -319,6 +417,96 @@
         Scan barcode or take a label photo
       </a>
     </div>
+
+    {# ---- Copy bottom sheet (meal header icon or per-item button) ---- #}
+    <div x-show="copyOpen" x-cloak
+         class="fixed inset-0 z-50 flex items-end justify-center"
+         @keydown.escape.window="copyOpen = false">
+      <div class="absolute inset-0 bg-black/40" @click="copyOpen = false"></div>
+      <div class="relative w-full max-w-lg bg-white dark:bg-gray-800 rounded-t-2xl p-5 pb-8 space-y-4"
+           @click.outside="copyOpen = false">
+        <div class="flex items-center justify-between">
+          <h3 class="font-semibold">
+            <span x-text="copyMode === 'entry' ? 'Copy item' : 'Copy {{ meal }}'"></span>
+            <span class="text-sm font-normal text-gray-400">· where to?</span>
+          </h3>
+          <button @click="copyOpen = false" aria-label="Close"
+                  class="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+            <i data-lucide="x" class="w-5 h-5 pointer-events-none"></i></button>
+        </div>
+
+        <form method="post" action="/p/{{ slug }}/copy" class="space-y-4">
+          <input type="hidden" name="mode" :value="copyMode">
+          <input type="hidden" name="meal" value="{{ meal }}">
+          <input type="hidden" name="entry_id" :value="copyEntryId">
+          <input type="hidden" name="weekdays" :value="copyWeekdays ? 1 : 0">
+
+          {# -- target group -- #}
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" @click="copyTarget = 'same_day'"
+                    :class="copyTarget === 'same_day' ? 'bg-accent text-white border-accent' : 'border-gray-200 dark:border-gray-600'"
+                    class="min-h-[44px] rounded-lg border text-sm font-semibold">Today</button>
+            <button type="button" @click="copyTarget = 'date'"
+                    :class="copyTarget === 'date' ? 'bg-accent text-white border-accent' : 'border-gray-200 dark:border-gray-600'"
+                    class="min-h-[44px] rounded-lg border text-sm font-semibold">A date</button>
+            <button type="button" @click="copyTarget = 'repeat'"
+                    :class="copyTarget === 'repeat' ? 'bg-accent text-white border-accent' : 'border-gray-200 dark:border-gray-600'"
+                    class="min-h-[44px] rounded-lg border text-sm font-semibold">Repeat</button>
+          </div>
+          <input type="hidden" name="target" :value="copyTarget">
+
+          <div x-show="copyTarget !== 'same_day'" class="space-y-3">
+            <label class="block">
+              <span class="text-sm text-gray-500 dark:text-gray-400">Start date</span>
+              <input type="date" name="target_date" x-model="copyDate" min="{{ today }}"
+                     class="mt-1 w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 min-h-[44px]">
+            </label>
+            <div x-show="copyTarget === 'repeat'" class="flex items-center gap-3">
+              <label class="flex items-center gap-2">
+                <span class="text-sm text-gray-500 dark:text-gray-400">Next</span>
+                <input type="number" name="days" x-model="copyDays" min="1" max="31"
+                       class="w-20 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 min-h-[44px]">
+                <span class="text-sm text-gray-500 dark:text-gray-400">days</span>
+              </label>
+              <label class="flex items-center gap-2 ml-auto">
+                <input type="checkbox" x-model="copyWeekdays" class="w-5 h-5 rounded accent-current text-accent">
+                <span class="text-sm">Mon–Fri only</span>
+              </label>
+            </div>
+          </div>
+
+          {# -- destination meal (blank = keep this meal) -- #}
+          <label class="block" x-show="copyMode !== 'day'">
+            <span class="text-sm text-gray-500 dark:text-gray-400">Move to another meal</span>
+            <select name="target_meal" x-model="copyMeal"
+                    class="mt-1 w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 min-h-[44px]">
+              <option value="">Keep as {{ meal }}</option>
+              {% for m in meals %}
+                {% if m != meal %}<option value="{{ m }}">{{ m | capitalize }}</option>{% endif %}
+              {% endfor %}
+            </select>
+          </label>
+
+          {# -- cross-profile copy -- #}
+          {% if all_profiles | length > 1 %}
+          <label class="block">
+            <span class="text-sm text-gray-500 dark:text-gray-400">Copy to profile</span>
+            <select name="target_profile" x-model="copyProfile"
+                    class="mt-1 w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 min-h-[44px]">
+              <option value="">Just me ({{ profile.name }})</option>
+              {% for p in all_profiles %}
+                {% if p.slug != slug %}<option value="{{ p.slug }}">{{ p.name }}</option>{% endif %}
+              {% endfor %}
+            </select>
+          </label>
+          {% endif %}
+
+          <button type="submit"
+                  class="w-full bg-accent text-white rounded-lg py-3 min-h-[44px] font-semibold">
+            Copy</button>
+        </form>
+      </div>
+    </div>
   </section>
   {% endfor %}
 
@@ -393,6 +581,13 @@
     <button hx-post="/p/{{ slug }}/entry/{{ undo_id }}/restore"
             hx-target="#dashboard" hx-swap="outerHTML"
             class="font-semibold text-emerald-400 dark:text-emerald-600">Undo</button>
+    {% elif undo_ids %}
+    <form hx-post="/p/{{ slug }}/copy/undo" hx-target="#dashboard" hx-swap="outerHTML">
+      <input type="hidden" name="ids" value="{{ undo_ids | join(',') }}">
+      <input type="hidden" name="target" value="{{ undo_target }}">
+      <button type="submit"
+              class="font-semibold text-emerald-400 dark:text-emerald-600">Undo</button>
+    </form>
     {% endif %}
   </div>
   {% endif %}

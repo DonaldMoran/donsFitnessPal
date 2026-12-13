@@ -22,7 +22,8 @@ config: AppConfig = None
 
 def _dashboard_ctx(db, profile, slug: str) -> dict:
     pid = profile["id"]
-    today = datetime.now().strftime("%Y-%m-%d")
+    now = datetime.now()
+    today = now.strftime("%Y-%m-%d")
     lw = latest_metric(db, pid)
     weight = lw["value"] if lw else None
     goals = get_goals(db, pid)
@@ -30,6 +31,9 @@ def _dashboard_ctx(db, profile, slug: str) -> dict:
         "profile": dict(profile),
         "slug": slug,
         "today": today,
+        "tomorrow": (now + timedelta(days=1)).strftime("%Y-%m-%d"),
+        "all_profiles": [dict(r) for r in db.execute(
+            "SELECT id, slug, name FROM profiles ORDER BY name")],
         "totals": day_totals(db, pid, today),
         "entries": day_entries(db, pid, today),
         "meals": MEALS,
@@ -44,6 +48,8 @@ def _dashboard_ctx(db, profile, slug: str) -> dict:
         "toast": "",
         "warning": "",
         "undo_id": None,
+        "undo_ids": None,
+        "undo_target": "",
     }
 
 
