@@ -9,9 +9,8 @@ from fastapi.responses import HTMLResponse
 
 from .config import AppConfig
 from .db import get_db
-from .helpers import (MEALS, MAX_ENTRY_GRAMS, MAX_ENTRY_KCAL, custom_foods,
-                      get_profile)
-from .units import default_meal_for_hour, to_grams
+from .helpers import MEALS, MAX_ENTRY_GRAMS, MAX_ENTRY_KCAL, get_profile
+from .units import to_grams
 
 router = APIRouter(prefix="/p")
 
@@ -23,31 +22,16 @@ config: AppConfig = None
 def _dashboard(request: Request, slug: str, toast: str = "",
                warning: str = "", undo_id: int | None = None,
                status_code: int = 200):
+    from .routes_pages import _dashboard_ctx
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
         if profile is None:
             return templates.TemplateResponse(
                 request, "index.html", {"profiles": []}, status_code=404)
-        pid = profile["id"]
-        today = datetime.now().strftime("%Y-%m-%d")
-        from .helpers import (day_entries, day_totals, get_goals,
-                              latest_metric, water_total_oz)
-        ctx = {
-            "profile": dict(profile),
-            "slug": slug,
-            "today": today,
-            "totals": day_totals(db, pid, today),
-            "entries": day_entries(db, pid, today),
-            "meals": MEALS,
-            "goals": get_goals(db, pid),
-            "water_oz": round(water_total_oz(db, pid, today), 1),
-            "latest_weight": dict(latest_metric(db, pid)) if latest_metric(db, pid) else None,
-            "foods": custom_foods(db, pid),
-            "default_meal": default_meal_for_hour(datetime.now().hour),
-            "toast": toast,
-            "warning": warning,
-            "undo_id": undo_id,
-        }
+        ctx = _dashboard_ctx(db, profile, slug)
+        ctx["toast"] = toast
+        ctx["warning"] = warning
+        ctx["undo_id"] = undo_id
     return templates.TemplateResponse(request, "profile.html", ctx,
                                       status_code=status_code)
 

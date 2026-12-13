@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Exercise — {{ profile.name }}{% endblock %}
+{% block header %}
+<a href="/p/{{ slug }}" class="text-sm text-gray-500 dark:text-gray-400 hover:underline">← Back</a>
+{% endblock %}
+{% block content %}
+<div id="exercise-page" class="space-y-6">
+  <h1 class="text-2xl font-bold">Exercise</h1>
+
+  {% if warning %}
+  <div class="bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 rounded-xl p-4 text-amber-800 dark:text-amber-200">
+    {{ warning }}
+  </div>
+  {% endif %}
+
+  {# ---- Today's summary ---- #}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
+    <p class="text-sm text-gray-500 dark:text-gray-400">Burned today</p>
+    <p class="text-4xl font-bold">{{ exercise_kcal }}
+      <span class="text-lg font-normal text-gray-400">Calories</span></p>
+    {% if exercises %}
+    <ul class="divide-y divide-gray-100 dark:divide-gray-700 mt-3">
+      {% for e in exercises %}
+      <li class="py-2.5 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-medium truncate">{{ e.name }}</p>
+          <p class="text-sm text-gray-500 dark:text-gray-400">
+            {{ e.minutes | round(0) | int }} min · <b>{{ e.kcal | round | int }}</b> Cal</p>
+        </div>
+        <button hx-post="/p/{{ slug }}/exercise/{{ e.id }}/delete"
+                hx-target="#exercise-page" hx-swap="outerHTML"
+                class="shrink-0 w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 text-lg leading-none"
+                title="Remove">&times;</button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">Nothing logged yet — add a workout below.</p>
+    {% endif %}
+  </section>
+
+  {# ---- Add form ---- #}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3"
+           x-data="{
+             name: '', minutes: 30, kcal: '',
+             mets: {{ mets | tojson }},
+             weight: {{ est_weight_lb }},
+             estimate() {
+               const m = this.mets.find(x => x.name === this.name);
+               if (!m || !this.minutes) return null;
+               return Math.round(m.met * (this.weight * 0.453592) * (this.minutes / 60));
+             }
+           }">
+    <h2 class="font-semibold">＋ Add exercise</h2>
+    <form hx-post="/p/{{ slug }}/exercise" hx-target="#exercise-page" hx-swap="outerHTML"
+          class="space-y-3">
+      <div>
+        <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Exercise</label>
+        <input type="text" name="name" x-model="name" list="met-list" required
+               placeholder="Start typing, e.g. Running"
+               class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+        <datalist id="met-list">
+          {% for m in mets %}
+          <option value="{{ m.name }}">MET {{ m.met }}</option>
+          {% endfor %}
+        </datalist>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Minutes</label>
+          <input type="number" name="minutes" x-model.number="minutes" step="any" min="1" max="600" required
+                 class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+        </div>
+        <div>
+          <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Calories <span class="text-xs">(optional)</span></label>
+          <input type="number" name="kcal" x-model="kcal" step="any" min="0" max="5000"
+                 placeholder="auto"
+                 class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+        </div>
+      </div>
+      <p class="text-sm text-gray-500 dark:text-gray-400" x-show="estimate() && !kcal">
+        ≈ <b x-text="estimate()"></b> Calories burned
+        <span class="text-xs">(based on {{ est_weight_lb }} lb)</span>
+      </p>
+      <button class="w-full bg-accent text-white rounded-lg px-5 py-3 font-semibold">Log exercise</button>
+    </form>
+  </section>
+
+  {# ---- Toast ---- #}
+  {% if toast %}
+  <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 6000)"
+       x-show="show" x-transition
+       class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 rounded-full shadow-lg px-5 py-3 z-50">
+    {{ toast }}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

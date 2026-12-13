@@ -16,6 +16,28 @@ def init_db(db_path: Path) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path) as conn:
         conn.executescript(SCHEMA_FILE.read_text())
+        _run_migrations(conn)
+
+
+# Additive migrations that can't live in schema.sql because executescript
+# re-runs it on every startup (ALTER TABLE ... ADD COLUMN would then fail on
+# the second run). Each is applied idempotently.
+_MIGRATIONS = [
+    # Phase 3: snapshot per-100g nutrition on recipe ingredients so recipes
+    # keep working even if the source food row is deleted.
+    "ALTER TABLE recipe_ingredients ADD COLUMN kcal_per_100g REAL",
+    "ALTER TABLE recipe_ingredients ADD COLUMN protein_g_per_100g REAL",
+    "ALTER TABLE recipe_ingredients ADD COLUMN carbs_g_per_100g REAL",
+    "ALTER TABLE recipe_ingredients ADD COLUMN fat_g_per_100g REAL",
+]
+
+
+def _run_migrations(conn: sqlite3.Connection) -> None:
+    for sql in _MIGRATIONS:
+        try:
+            conn.execute(sql)
+        except sqlite3.OperationalError:
+            pass  # column already exists
 
 
 @contextmanager

@@ -4,7 +4,7 @@
 <nav class="flex items-center gap-4 text-sm">
   <a href="/p/{{ slug }}/ai" class="text-gray-500 dark:text-gray-400 hover:underline">✨ AI entry</a>
   <a href="/p/{{ slug }}/scan" class="text-gray-500 dark:text-gray-400 hover:underline">Scan</a>
-  <a href="/p/{{ slug }}/progress" class="text-gray-500 dark:text-gray-400 hover:underline">Progress</a>
+  <a href="/p/{{ slug }}/progress" class="text-gray-500 dark:text-gray-400 hover:underline">Trends</a>
   <a href="/p/{{ slug }}/goals" class="text-gray-500 dark:text-gray-400 hover:underline">Goals</a>
   <a href="/" class="text-gray-500 dark:text-gray-400 hover:underline">Switch</a>
 </nav>
@@ -43,6 +43,10 @@
       </div>
       {% endfor %}
     </div>
+    <a href="/p/{{ slug }}/exercise" class="flex items-center justify-between text-sm text-gray-500 dark:text-gray-400 hover:text-accent">
+      <span>🏃 Exercise burned</span>
+      <b class="{% if exercise_kcal %}text-gray-700 dark:text-gray-200{% endif %}">{{ exercise_kcal }} Cal →</b>
+    </a>
   </section>
 
   {# ---- Meals ---- #}
@@ -145,6 +149,12 @@
       {% else %}
       <p class="text-gray-500 dark:text-gray-400 text-sm">No weight logged yet.</p>
       {% endif %}
+      {% if bmi %}
+      <p class="text-sm text-gray-500 dark:text-gray-400">
+        BMI <b>{{ bmi.bmi }}</b> · {{ bmi.category }}
+        <a href="/p/{{ slug }}/plan" class="text-accent hover:underline">· plan →</a>
+      </p>
+      {% endif %}
       <form hx-post="/p/{{ slug }}/weight" hx-target="#dashboard" hx-swap="outerHTML" class="flex gap-2">
         <input type="number" name="value" step="0.1" min="1" max="1500" placeholder="Today's weight (lb)" required
                class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
@@ -152,6 +162,26 @@
       </form>
     </section>
   </div>
+
+  {# ---- Quick links ---- #}
+  <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <a href="/p/{{ slug }}/exercise" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md">
+      <span class="text-2xl">🏃</span>
+      <p class="font-semibold text-sm mt-1">Exercise</p>
+    </a>
+    <a href="/p/{{ slug }}/recipes" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md">
+      <span class="text-2xl">🥘</span>
+      <p class="font-semibold text-sm mt-1">Recipes</p>
+    </a>
+    <a href="/p/{{ slug }}/settings" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md">
+      <span class="text-2xl">⚙️</span>
+      <p class="font-semibold text-sm mt-1">Settings</p>
+    </a>
+    <a href="/p/{{ slug }}/plan" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md">
+      <span class="text-2xl">📈</span>
+      <p class="font-semibold text-sm mt-1">Weight plan</p>
+    </a>
+  </section>
 
   {# ---- Toast with undo (inside #dashboard so HTMX swaps replace it) ---- #}
   {% if toast %}

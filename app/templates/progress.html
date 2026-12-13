@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Progress — {{ profile.name }}{% endblock %}
+{% block title %}Trends — {{ profile.name }}{% endblock %}
 {% block header %}
 <a href="/p/{{ slug }}" class="text-sm text-gray-500 dark:text-gray-400 hover:underline">← Back</a>
 {% endblock %}
 {% block content %}
 <div class="space-y-6">
-  <h1 class="text-2xl font-bold">Progress</h1>
+  <h1 class="text-2xl font-bold">Trends</h1>
 
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5"
            x-data="{ days: 90 }">
@@ -21,16 +21,20 @@
       </select>
     </div>
     <canvas id="weightChart" height="220"></canvas>
+    <p class="text-xs text-gray-400 mt-2">Thin line = 7-day average, so daily wobbles don't hide the trend.</p>
   </section>
 
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
-    <h2 class="font-semibold mb-3">Calories (last 30 days)</h2>
+    <h2 class="font-semibold mb-3">Calories vs goal (last 30 days)</h2>
     <canvas id="calorieChart" height="220"></canvas>
   </section>
 
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
-    <h2 class="font-semibold mb-3">Macros (last 30 days, grams)</h2>
-    <canvas id="macroChart" height="220"></canvas>
+    <h2 class="font-semibold mb-3">Macro breakdown (last 30 days)</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+      <canvas id="macroDonut" height="200"></canvas>
+      <canvas id="macroChart" height="200"></canvas>
+    </div>
   </section>
 </div>
 {% endblock %}
@@ -39,40 +43,70 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <script>
 const slug = "{{ slug }}";
+const weightTarget = {{ goals.weight_target_lb or 'null' }};
+const calorieGoal = {{ goals.calorie_target | round | int if goals.calorie_target else 'null' }};
 const base = { responsive: true, plugins: { legend: { display: false } },
                scales: { x: { ticks: { maxTicksLimit: 8 } } } };
 
 async function loadWeight() {
-  const data = await fetch(`/p/${slug}/data/weight.json?days=${document.querySelector('select').value}`).then(r => r.json());
-  const ctx = document.getElementById('weightChart');
+  const days = document.querySelector('select').value;
+  const data = await fetch(`/p/${slug}/data/weight.json?days=${days}`).then(r => r.json());
+  const values = data.map(d => d.value);
+  // trailing 7-day moving average
+  const ma = values.map((_, i) => {
+    const win = values.slice(Math.max(0, i - 6), i + 1);
+    return +(win.reduce((a, b) => a + b, 0) / win.length).toFixed(1);
+  });
+  const datasets = [
+    { label: 'Weight', data: values, borderColor: '#10b981',
+      backgroundColor: '#10b98122', fill: true, tension: 0.3, pointRadius: 2 },
+    { label: '7-day avg', data: ma, borderColor: '#94a3b8', borderDash: [5, 4],
+      pointRadius: 0, tension: 0.3 },
+  ];
+  if (weightTarget) {
+    datasets.push({ label: 'Goal', data: values.map(() => weightTarget),
+                    borderColor: '#f59e0b', borderDash: [2, 3], pointRadius: 0 });
+  }
   if (window.wChart) window.wChart.destroy();
-  window.wChart = new Chart(ctx, {
+  window.wChart = new Chart(document.getElementById('weightChart'), {
     type: 'line',
-    data: { labels: data.map(d => d.date),
-            datasets: [{ data: data.map(d => d.value), borderColor: '#10b981',
-                         backgroundColor: '#10b98122', fill: true, tension: 0.3 }] },
-    options: base
+    data: { labels: data.map(d => d.date), datasets },
+    options: { ...base, plugins: { legend: { display: true, labels: { boxWidth: 12 } } } }
   });
 }
 loadWeight();
 
 fetch(`/p/${slug}/data/calories.json?days=30`).then(r => r.json()).then(data => {
+  const datasets = [{ data: data.map(d => Math.round(d.value)), backgroundColor: '#10b981' }];
+  if (calorieGoal) {
+    datasets.push({ type: 'line', label: 'Goal', data: data.map(() => calorieGoal),
+                    borderColor: '#f59e0b', borderDash: [5, 4], pointRadius: 0 });
+  }
   new Chart(document.getElementById('calorieChart'), {
     type: 'bar',
-    data: { labels: data.map(d => d.date),
-            datasets: [{ data: data.map(d => Math.round(d.value)), backgroundColor: '#10b981' }] },
-    options: base
+    data: { labels: data.map(d => d.date), datasets },
+    options: { ...base, plugins: { legend: { display: !!calorieGoal } } }
   });
 });
 
 fetch(`/p/${slug}/data/macros.json?days=30`).then(r => r.json()).then(data => {
+  const sum = k => data.reduce((a, d) => a + d[k], 0);
+  new Chart(document.getElementById('macroDonut'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Protein', 'Carbs', 'Fat'],
+      datasets: [{ data: [Math.round(sum('protein')), Math.round(sum('carbs')), Math.round(sum('fat'))],
+                   backgroundColor: ['#3b82f6', '#f59e0b', '#ef4444'] }]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+  });
   const mk = (label, key, color) => ({ label, data: data.map(d => d[key]),
                                        backgroundColor: color, tension: 0.3 });
   new Chart(document.getElementById('macroChart'), {
     type: 'line',
     data: { labels: data.map(d => d.date),
             datasets: [mk('Protein','protein','#3b82f6'), mk('Carbs','carbs','#f59e0b'), mk('Fat','fat','#ef4444')] },
-    options: { ...base, plugins: { legend: { display: true } } }
+    options: { ...base, plugins: { legend: { display: true, labels: { boxWidth: 12 } } } }
   });
 });
 </script>

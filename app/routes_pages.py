@@ -9,8 +9,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from .config import AppConfig
 from .db import get_db
-from .helpers import (MEALS, custom_foods, day_entries, day_totals,
-                      get_goals, get_profile, latest_metric, water_total_oz)
+from .helpers import (MEALS, bmi_info, custom_foods, day_entries,
+                      day_exercise_kcal, day_totals, get_goals, get_profile,
+                      latest_metric, water_total_oz)
 from .units import default_meal_for_hour
 
 router = APIRouter(prefix="/p")
@@ -23,6 +24,7 @@ def _dashboard_ctx(db, profile, slug: str) -> dict:
     pid = profile["id"]
     today = datetime.now().strftime("%Y-%m-%d")
     lw = latest_metric(db, pid)
+    weight = lw["value"] if lw else None
     return {
         "profile": dict(profile),
         "slug": slug,
@@ -33,6 +35,8 @@ def _dashboard_ctx(db, profile, slug: str) -> dict:
         "goals": get_goals(db, pid),
         "water_oz": round(water_total_oz(db, pid, today), 1),
         "latest_weight": dict(lw) if lw else None,
+        "exercise_kcal": round(day_exercise_kcal(db, pid, today)),
+        "bmi": bmi_info(weight, profile["height_in"]),
         "foods": custom_foods(db, pid),
         "default_meal": default_meal_for_hour(datetime.now().hour),
         "toast": "",
@@ -98,7 +102,8 @@ async def progress_page(request: Request, slug: str):
         if profile is None:
             return templates.TemplateResponse(
                 request, "index.html", {"profiles": []}, status_code=404)
-        ctx = {"profile": dict(profile), "slug": slug}
+        ctx = {"profile": dict(profile), "slug": slug,
+               "goals": get_goals(db, profile["id"])}
     return templates.TemplateResponse(request, "progress.html", ctx)
 
 

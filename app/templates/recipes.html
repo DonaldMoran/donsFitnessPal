@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Recipes — {{ profile.name }}{% endblock %}
+{% block header %}
+<a href="/p/{{ slug }}" class="text-sm text-gray-500 dark:text-gray-400 hover:underline">← Back</a>
+{% endblock %}
+{% block content %}
+<div id="recipes-page" class="space-y-6">
+  <h1 class="text-2xl font-bold">Recipes</h1>
+
+  {% if warning %}
+  <div class="bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 rounded-xl p-4 text-amber-800 dark:text-amber-200">
+    {{ warning }}
+  </div>
+  {% endif %}
+
+  {# ---- Saved recipes ---- #}
+  {% if recipes %}
+  <section class="space-y-3">
+    {% for r in recipes %}
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-semibold truncate">{{ r.name }}</p>
+          <p class="text-sm text-gray-500 dark:text-gray-400">
+            {{ r.ingredients_count }} ingredient{{ '' if r.ingredients_count == 1 else 's' }}
+            · {{ r.servings | round(0) | int }} serving{{ '' if r.servings == 1 else 's' }}
+          </p>
+        </div>
+        <button hx-post="/p/{{ slug }}/recipes/{{ r.id }}/delete"
+                hx-target="#recipes-page" hx-swap="outerHTML" hx-confirm="Delete “{{ r.name }}”?"
+                class="shrink-0 w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 text-lg leading-none"
+                title="Delete recipe">&times;</button>
+      </div>
+      <div class="grid grid-cols-4 gap-2 text-center mt-3">
+        <div class="rounded-lg bg-gray-50 dark:bg-gray-700/50 py-2">
+          <p class="text-xl font-bold">{{ r.per_serving.kcal }}</p>
+          <p class="text-xs text-gray-500 dark:text-gray-400">Calories</p>
+        </div>
+        <div class="rounded-lg bg-gray-50 dark:bg-gray-700/50 py-2">
+          <p class="text-xl font-bold">{{ r.per_serving.protein }}g</p>
+          <p class="text-xs text-gray-500 dark:text-gray-400">Protein</p>
+        </div>
+        <div class="rounded-lg bg-gray-50 dark:bg-gray-700/50 py-2">
+          <p class="text-xl font-bold">{{ r.per_serving.carbs }}g</p>
+          <p class="text-xs text-gray-500 dark:text-gray-400">Carbs</p>
+        </div>
+        <div class="rounded-lg bg-gray-50 dark:bg-gray-700/50 py-2">
+          <p class="text-xl font-bold">{{ r.per_serving.fat }}g</p>
+          <p class="text-xs text-gray-500 dark:text-gray-400">Fat</p>
+        </div>
+      </div>
+      <form hx-post="/p/{{ slug }}/recipes/{{ r.id }}/log"
+            hx-target="#recipes-page" hx-swap="outerHTML"
+            class="flex gap-2 mt-3">
+        <select name="meal" class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm">
+          {% for meal in meals %}
+          <option value="{{ meal }}">{{ meal | capitalize }}</option>
+          {% endfor %}
+        </select>
+        <button class="bg-accent text-white rounded-lg px-4 py-2 text-sm font-semibold">Log 1 serving</button>
+      </form>
+    </div>
+    {% endfor %}
+  </section>
+  {% else %}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 text-center">
+    <p class="text-3xl mb-2">🥘</p>
+    <p class="font-medium">No recipes yet</p>
+    <p class="text-sm text-gray-500 dark:text-gray-400">
+      Build a recipe from foods you've already searched, then log one serving
+      in a tap instead of retyping every ingredient.</p>
+  </section>
+  {% endif %}
+
+  {# ---- New recipe builder ---- #}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5"
+           x-data="{
+             q: '', results: [], added: [], timer: null,
+             search() {
+               clearTimeout(this.timer);
+               if (this.q.trim().length < 2) { this.results = []; return; }
+               this.timer = setTimeout(async () => {
+                 const r = await fetch(`/p/{{ slug }}/search?q=${encodeURIComponent(this.q)}`);
+                 this.results = await r.json();
+               }, 250);
+             },
+             add(f) {
+               this.added.push({
+                 kind: f.kind, id: f.id,
+                 name: f.brand ? `${f.name} (${f.brand})` : f.name,
+                 grams: f.serving_grams || 100,
+                 kcal_per_100g: f.kcal_per_100g,
+                 protein_g_per_100g: f.protein_g_per_100g,
+                 carbs_g_per_100g: f.carbs_g_per_100g,
+                 fat_g_per_100g: f.fat_g_per_100g
+               });
+               this.q = ''; this.results = [];
+             },
+             totalGrams() { return Math.round(this.added.reduce((s, i) => s + (+i.grams || 0), 0)); }
+           }">
+    <h2 class="font-semibold mb-3">＋ New recipe</h2>
+    <form hx-post="/p/{{ slug }}/recipes" hx-target="#recipes-page" hx-swap="outerHTML"
+          class="space-y-3">
+      <div class="grid grid-cols-3 gap-2">
+        <div class="col-span-2">
+          <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Recipe name</label>
+          <input type="text" name="name" required placeholder="e.g. Mom's chili"
+                 class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+        </div>
+        <div>
+          <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Servings</label>
+          <input type="number" name="servings" value="4" min="1" max="99" step="1"
+                 class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Add ingredients</label>
+        <input type="text" x-model="q" @input="search" @focus="search"
+               placeholder="Search foods, e.g. ground beef" autocomplete="off"
+               class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+        {% raw %}
+        <ul x-show="results.length" class="mt-1 divide-y divide-gray-100 dark:divide-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg overflow-hidden">
+          <template x-for="f in results" :key="f.kind + '-' + f.id">
+            <li>
+              <button type="button" @click="add(f)"
+                      class="w-full text-left px-3 py-2 hover:bg-gray-50 dark:hover:bg-gray-700">
+                <span class="font-medium" x-text="f.brand ? f.name + ' (' + f.brand + ')' : f.name"></span>
+                <span class="text-xs text-gray-500 dark:text-gray-400 block"
+                      x-text="(f.kcal_per_100g ? Math.round(f.kcal_per_100g) + ' Cal/100g' : '')"></span>
+              </button>
+            </li>
+          </template>
+        </ul>
+        {% endraw %}
+      </div>
+
+      {% raw %}
+      <div x-show="added.length" class="space-y-2">
+        <template x-for="(ing, idx) in added" :key="idx">
+          <div class="flex items-center gap-2">
+            <span class="flex-1 min-w-0 truncate text-sm" x-text="ing.name"></span>
+            <input type="number" x-model.number="ing.grams" min="1" step="any"
+                   class="w-24 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm"
+                   title="grams">
+            <span class="text-xs text-gray-400">g</span>
+            <button type="button" @click="added.splice(idx, 1)"
+                    class="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-red-100 hover:text-red-600 leading-none">&times;</button>
+          </div>
+        </template>
+        <p class="text-sm text-gray-500 dark:text-gray-400">
+          Total: <b x-text="totalGrams()"></b> g for the whole batch
+        </p>
+      </div>
+      {% endraw %}
+
+      <input type="hidden" name="ingredients" :value="JSON.stringify(added)">
+      <button class="w-full bg-accent text-white rounded-lg px-5 py-3 font-semibold"
+              :disabled="!added.length">Save recipe</button>
+    </form>
+  </section>
+
+  {# ---- Toast ---- #}
+  {% if toast %}
+  <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 6000)"
+       x-show="show" x-transition
+       class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 rounded-full shadow-lg px-5 py-3 z-50">
+    {{ toast }}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

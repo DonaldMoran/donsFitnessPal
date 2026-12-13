@@ -73,3 +73,37 @@ def pct(value, target) -> int:
     if not target:
         return 0
     return max(0, min(100, round(value / target * 100)))
+
+
+def bmi_info(weight_lb: float | None, height_in: float | None):
+    """BMI + WHO-style category, or None when inputs are missing."""
+    if not weight_lb or not height_in or height_in <= 0:
+        return None
+    kg = weight_lb * 0.453592
+    m = height_in * 0.0254
+    bmi = kg / (m * m)
+    if bmi < 18.5:
+        category = "Underweight"
+    elif bmi < 25:
+        category = "Healthy range"
+    elif bmi < 30:
+        category = "Overweight"
+    else:
+        category = "Obese"
+    return {"bmi": round(bmi, 1), "category": category}
+
+
+def day_exercise_kcal(db, profile_id: int, day: str) -> float:
+    row = db.execute(
+        """SELECT COALESCE(SUM(kcal),0) kcal FROM exercises
+           WHERE profile_id = ? AND date(logged_at) = ? AND deleted_at IS NULL""",
+        (profile_id, day)).fetchone()
+    return row["kcal"]
+
+
+def day_exercises(db, profile_id: int, day: str) -> list[dict]:
+    rows = db.execute(
+        """SELECT id, name, minutes, kcal FROM exercises
+           WHERE profile_id = ? AND date(logged_at) = ? AND deleted_at IS NULL
+           ORDER BY logged_at""", (profile_id, day)).fetchall()
+    return [dict(r) for r in rows]

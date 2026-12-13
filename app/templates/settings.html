@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Settings — {{ profile.name }}{% endblock %}
+{% block header %}
+<a href="/p/{{ slug }}" class="text-sm text-gray-500 dark:text-gray-400 hover:underline">← Back</a>
+{% endblock %}
+{% block content %}
+{% set h = profile.height_in %}
+<div class="space-y-6 max-w-lg mx-auto">
+  <h1 class="text-2xl font-bold">Settings</h1>
+
+  {% if warning %}
+  <div class="bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 rounded-xl p-4 text-amber-800 dark:text-amber-200">
+    {{ warning }}
+  </div>
+  {% endif %}
+
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
+    <h2 class="font-semibold mb-1">About {{ profile.name }}</h2>
+    <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">
+      Used for BMI and calorie-burn estimates. All optional.</p>
+    <form method="post" action="/p/{{ slug }}/settings" class="space-y-4">
+      <div>
+        <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Sex</label>
+        <select name="sex" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+          <option value="" {% if not profile.sex %}selected{% endif %}>Prefer not to say</option>
+          <option value="m" {% if profile.sex == 'm' %}selected{% endif %}>Male</option>
+          <option value="f" {% if profile.sex == 'f' %}selected{% endif %}>Female</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Birth year</label>
+        <input type="number" name="birth_year" min="1915" max="2100"
+               value="{{ profile.birth_year or '' }}" placeholder="e.g. 1985"
+               class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+      </div>
+      <div>
+        <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Height</label>
+        <div class="flex items-center gap-2">
+          <input type="number" name="height_ft" min="0" max="8" step="1"
+                 value="{{ (h // 12) | round | int if h else '' }}" placeholder="5"
+                 class="w-20 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+          <span class="text-sm text-gray-500">ft</span>
+          <input type="number" name="height_in" min="0" max="11.9" step="0.1"
+                 value="{{ ((h % 12) | round(1)) if h else '' }}" placeholder="10"
+                 class="w-20 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+          <span class="text-sm text-gray-500">in</span>
+        </div>
+      </div>
+      <button class="w-full bg-accent text-white rounded-lg px-5 py-3 font-semibold">Save</button>
+    </form>
+  </section>
+
+  {% if bmi %}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 flex items-center justify-between">
+    <div>
+      <p class="text-sm text-gray-500 dark:text-gray-400">BMI (latest weight ÷ height)</p>
+      <p class="text-4xl font-bold">{{ bmi.bmi }}</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400">{{ bmi.category }}</p>
+    </div>
+    <a href="/p/{{ slug }}/plan" class="bg-gray-100 dark:bg-gray-700 rounded-lg px-4 py-2.5 text-sm font-semibold hover:bg-gray-200 dark:hover:bg-gray-600">
+      Weight plan →
+    </a>
+  </section>
+  {% else %}
+  <p class="text-sm text-gray-500 dark:text-gray-400 text-center">
+    Log a weight and set a height to see BMI here.</p>
+  {% endif %}
+
+  {% if toast %}
+  <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 6000)"
+       x-show="show" x-transition
+       class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 rounded-full shadow-lg px-5 py-3 z-50">
+    {{ toast }}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

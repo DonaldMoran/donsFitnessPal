@@ -19,10 +19,11 @@ app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"),
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 # Wire routers (they need templates + config at import time).
-from . import (routes_food, routes_llm, routes_log,  # noqa: E402
-               routes_pages, routes_scan)
+from . import (routes_exercise, routes_food, routes_llm, routes_log,  # noqa: E402
+               routes_pages, routes_profile, routes_recipes, routes_scan)
 
-for mod in (routes_log, routes_pages, routes_food, routes_llm, routes_scan):
+for mod in (routes_log, routes_pages, routes_food, routes_llm, routes_scan,
+            routes_exercise, routes_recipes, routes_profile):
     mod.templates = templates
     mod.config = config
     app.include_router(mod.router)

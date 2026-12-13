@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Weight plan — {{ profile.name }}{% endblock %}
+{% block header %}
+<a href="/p/{{ slug }}/settings" class="text-sm text-gray-500 dark:text-gray-400 hover:underline">← Settings</a>
+{% endblock %}
+{% block content %}
+<div id="plan-page" class="space-y-6">
+  <h1 class="text-2xl font-bold">Weight plan</h1>
+
+  {% if weight_lb is none %}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 text-center">
+    <p class="text-3xl mb-2">⚖️</p>
+    <p class="font-medium">Log a weight first</p>
+    <p class="text-sm text-gray-500 dark:text-gray-400">
+      The planner needs a starting weight to project from.</p>
+    <a href="/p/{{ slug }}" class="inline-block mt-3 bg-accent text-white rounded-lg px-5 py-2.5 text-sm font-semibold">Go to dashboard</a>
+  </section>
+  {% else %}
+
+  {# ---- Inputs ---- #}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
+    <form hx-post="/p/{{ slug }}/plan" hx-target="#plan-page" hx-swap="outerHTML"
+          class="space-y-3">
+      <div>
+        <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Activity level</label>
+        <select name="activity" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+          {% for label, mult in activity_levels %}
+          <option value="{{ mult }}" {% if activity == mult %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Target weight (lb)</label>
+          <input type="number" name="target_lb" step="0.1" min="50" max="600"
+                 value="{{ target if target is not none else '' }}" placeholder="{{ weight_lb }}"
+                 class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+        </div>
+        <div>
+          <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Plan horizon</label>
+          <select name="horizon" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+            {% for days, label in horizons %}
+            <option value="{{ days }}" {% if horizon == days %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <p class="text-xs text-gray-400">
+        Current: {{ weight_lb }} lb · estimated maintenance: {{ plan.tdee if plan else '—' }} Cal/day
+      </p>
+      <button class="w-full bg-accent text-white rounded-lg px-5 py-3 font-semibold">Update plan</button>
+    </form>
+  </section>
+
+  {% if plan and target is not none %}
+  {# ---- Projection chart ---- #}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
+    <h2 class="font-semibold mb-3">Projection ({{ horizon }} days)</h2>
+    <canvas id="planChart" height="220"></canvas>
+  </section>
+
+  {# ---- Horizon table ---- #}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
+    <h2 class="font-semibold mb-3">What it takes</h2>
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-left text-gray-500 dark:text-gray-400">
+          <th class="pb-2 font-medium">Horizon</th>
+          <th class="pb-2 font-medium">Eat / day</th>
+          <th class="pb-2 font-medium">Weight then</th>
+          <th class="pb-2 font-medium">Target hit</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+        {% for row in plan.rows %}
+        <tr {% if row.days == horizon %}class="font-semibold"{% endif %}>
+          <td class="py-2">{{ row.label }}</td>
+          <td class="py-2">{{ row.intake }} Cal</td>
+          <td class="py-2">{{ row.end_weight }} lb</td>
+          <td class="py-2">
+            {% if row.reached %}✓ {{ row.date }}
+            {% else %}<span class="text-gray-400">not in time</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="text-xs text-gray-400 mt-3">
+      Estimates from a standard metabolic model — real results vary. Never eat
+      below 1,200 Cal/day; if a date says “not in time,” the pace is already
+      at the safe floor.
+    </p>
+  </section>
+  {% elif plan %}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
+    <h2 class="font-semibold mb-1">Maintenance</h2>
+    <p class="text-4xl font-bold">{{ plan.tdee }} <span class="text-lg font-normal text-gray-400">Calories/day</span></p>
+    <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
+      Eating around this keeps {{ profile.name }} at {{ weight_lb }} lb.
+      Set a target weight above to see a lose/gain plan.
+    </p>
+  </section>
+  {% endif %}
+
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if plan and plan.chart %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+const chartData = {{ plan.chart | tojson }};
+new Chart(document.getElementById('planChart'), {
+  type: 'line',
+  data: {
+    labels: chartData.labels.map((d, i) => i === 0 ? 'Today' : d),
+    datasets: [{
+      data: chartData.weights,
+      borderColor: '#10b981',
+      backgroundColor: 'rgba(16, 185, 129, 0.1)',
+      fill: true,
+      tension: 0.3,
+      pointRadius: 0,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { ticks: { maxTicksLimit: 8 } },
+      y: { title: { display: true, text: 'lb' } }
+    }
+  }
+});
+</script>
+{% endif %}
+{% endblock %}
