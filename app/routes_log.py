@@ -39,25 +39,47 @@ def _dashboard(request: Request, slug: str, toast: str = "",
 @router.post("/{slug}/entry", response_class=HTMLResponse)
 async def add_entry(request: Request, slug: str,
                     meal: str = Form(...),
+                    kind: str = Form("custom"),
                     food_id: int = Form(0),
-                    qty: float = Form(...),
+                    qty: str | None = Form(None),  # lenient: blank/garbage -> 0
                     unit: str = Form("g"),
-                    # new-food fields (used when food_id == 0)
+                    # new-food fields (used when food_id == 0). Numbers are
+                    # strings because blank optional inputs submit as "".
                     new_name: str = Form(""),
-                    new_kcal: float = Form(0),
-                    new_protein: float = Form(0),
-                    new_carbs: float = Form(0),
-                    new_fat: float = Form(0),
-                    new_serving_g: float = Form(0),
+                    new_kcal: str = Form(""),
+                    new_protein: str = Form(""),
+                    new_carbs: str = Form(""),
+                    new_fat: str = Form(""),
+                    new_serving_g: str = Form(""),
                     confirm: int = Form(0)):
+    """Log one serving of a searched food, or an ad-hoc new food.
+
+    kind selects where food_id lives: 'usda' -> usda_foods (fdc_id),
+    anything else -> the profile's foods table. unit='serving' uses the
+    food's own serving size instead of qty*unit.
+    """
     if meal not in MEALS:
         meal = "snack"
-    try:
-        grams = round(to_grams(qty, unit), 1)
-    except ValueError:
-        return _dashboard(request, slug, warning=f"Unknown unit '{unit}'.")
-    if grams <= 0:
-        return _dashboard(request, slug, warning="Quantity must be positive.")
+
+    def _num(raw) -> float:
+        """Lenient parse: blank/garbage optional numeric inputs -> 0."""
+        try:
+            return float(str(raw or "").strip())
+        except ValueError:
+            return 0.0
+
+    qty_n = _num(qty)
+
+    def _weight_label() -> tuple[float, str] | None:
+        """grams + display label for qty/unit, or None on bad unit."""
+        try:
+            grams = round(to_grams(qty_n, unit), 1)
+        except ValueError:
+            return None
+        if grams <= 0:
+            return None
+        label = f"{qty_n:g} {unit}" if unit != "g" else f"{qty_n:g} g"
+        return grams, label
 
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
@@ -65,25 +87,61 @@ async def add_entry(request: Request, slug: str,
             return _dashboard(request, slug, status_code=404)
         pid = profile["id"]
 
+        food_id_col, usda_fdc_id = (food_id, None)
+
         if food_id:
-            food = db.execute("SELECT * FROM foods WHERE id = ?",
-                              (food_id,)).fetchone()
+            from .food_search import get_by_id
+            food = get_by_id(db, kind, food_id)
             if food is None:
                 return _dashboard(request, slug, warning="Food not found.")
-            f = dict(food)
+            if unit == "serving":
+                grams = food.get("serving_grams") or 100.0
+                label = food.get("serving_label") or f"{grams:g} g"
+            else:
+                resolved = _weight_label()
+                if resolved is None:
+                    return _dashboard(
+                        request, slug,
+                        warning=(f"Unknown unit '{unit}'."
+                                 if unit not in ("g", "oz", "lb", "kg")
+                                 else "Quantity must be positive."))
+                grams, label = resolved
             factor = grams / 100.0
-            kcal = (f["kcal_per_100g"] or 0) * factor
-            protein = (f["protein_g_per_100g"] or 0) * factor
-            carbs = (f["carbs_g_per_100g"] or 0) * factor
-            fat = (f["fat_g_per_100g"] or 0) * factor
-            name = f["name"]
+            kcal = (food["kcal_per_100g"] or 0) * factor
+            protein = (food["protein_g_per_100g"] or 0) * factor
+            carbs = (food["carbs_g_per_100g"] or 0) * factor
+            fat = (food["fat_g_per_100g"] or 0) * factor
+            name = food["name"]
+            if kind == "usda":
+                # USDA rows have no foods.id — snapshot the fdc id instead.
+                food_id_col, usda_fdc_id = None, food_id
         else:
             # Create an ad-hoc custom food from the inline form.
+            new_kcal = _num(new_kcal)
+            new_protein = _num(new_protein)
+            new_carbs = _num(new_carbs)
+            new_fat = _num(new_fat)
+            new_serving_g = _num(new_serving_g)
             if not new_name.strip():
                 return _dashboard(request, slug,
                                   warning="Pick a food or give the new one a name.")
             if new_serving_g <= 0 and new_kcal <= 0:
                 return _dashboard(request, slug, warning="Add calories for the new food.")
+            if unit == "serving":
+                if new_serving_g <= 0:
+                    return _dashboard(request, slug,
+                                      warning="Add a serving size (g) for the new food.")
+                grams = new_serving_g
+                label = "1 serving"
+            else:
+                resolved = _weight_label()
+                if resolved is None:
+                    return _dashboard(
+                        request, slug,
+                        warning=(f"Unknown unit '{unit}'."
+                                 if unit not in ("g", "oz", "lb", "kg")
+                                 else "Quantity must be positive."))
+                grams, label = resolved
             serving_g = new_serving_g if new_serving_g > 0 else grams
             per100 = 100.0 / serving_g
             kcal = new_kcal * (grams / serving_g)
@@ -98,31 +156,32 @@ async def add_entry(request: Request, slug: str,
                    VALUES (?, ?, 'custom', ?, ?, ?, ?, ?)""",
                 (pid, name, new_kcal * per100, new_protein * per100,
                  new_carbs * per100, new_fat * per100, serving_g))
-            food_id = cur.lastrowid
+            food_id_col = cur.lastrowid
 
         # ---- Plausibility guardrail: warn, never block ----
         suspicious = kcal > MAX_ENTRY_KCAL or grams > MAX_ENTRY_GRAMS
         if suspicious and not confirm:
             return _confirm_page(
-                request, slug, meal=meal, food_id=food_id, qty=qty, unit=unit,
+                request, slug, meal=meal, kind=kind, food_id=food_id,
+                qty=qty or "", unit=unit,
                 new_name=new_name, new_kcal=new_kcal, new_protein=new_protein,
                 new_carbs=new_carbs, new_fat=new_fat,
                 new_serving_g=new_serving_g, kcal=kcal, grams=grams, name=name)
 
         db.execute(
-            """INSERT INTO entries (profile_id, meal, food_id, name_snapshot,
-                   grams, kcal, protein_g, carbs_g, fat_g)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (pid, meal, food_id, name, grams, round(kcal, 1),
+            """INSERT INTO entries (profile_id, meal, food_id, usda_fdc_id,
+                   name_snapshot, grams, kcal, protein_g, carbs_g, fat_g)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (pid, meal, food_id_col, usda_fdc_id, name, grams, round(kcal, 1),
              round(protein, 1), round(carbs, 1), round(fat, 1)))
-    label = f"{qty:g} {unit}" if unit != "g" else f"{qty:g} g"
     return _dashboard(request, slug, toast=f"Logged {name} ({label})")
 
 
 def _confirm_page(request: Request, slug: str, **kw):
     """Interstitial 'log it anyway?' page for suspicious entries."""
+    from html import escape
     hidden = "".join(
-        f'<input type="hidden" name="{k}" value="{v}">'
+        f'<input type="hidden" name="{k}" value="{escape(str(v), quote=True)}">'
         for k, v in kw.items() if k not in ("kcal", "grams", "name"))
     html = f"""<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -131,7 +190,7 @@ def _confirm_page(request: Request, slug: str, **kw):
 <div class="max-w-md w-full bg-white rounded-xl shadow p-6 space-y-4">
   <h1 class="text-xl font-bold">Double-check this?</h1>
   <p class="text-gray-600">{kw['kcal']:,.0f} Calories ({kw['grams']:g} g) of
-     <b>{kw['name']}</b> is a lot for one entry.</p>
+     <b>{escape(str(kw['name']))}</b> is a lot for one entry.</p>
   <form method="post" action="/p/{slug}/entry" class="space-y-3">{hidden}
     <input type="hidden" name="confirm" value="1">
     <button class="w-full bg-accent text-white rounded-lg py-3 font-semibold">

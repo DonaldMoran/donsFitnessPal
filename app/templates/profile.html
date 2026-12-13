@@ -163,12 +163,46 @@
   {% for meal in meals %}
   {% set meal_entries = entries | selectattr('meal', 'equalto', meal) | list %}
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm"
-           x-data="{ open: false, foodId: '0', showNew: true }">
+           x-data="{
+             open: false, mode: 'search', q: '', results: [], _req: 0,
+             sel: null, qty: 1, unit: 'g',
+             search() {
+               const query = this.q.trim();
+               if (query.length < 2) { this.results = []; return; }
+               const my = ++this._req;
+               fetch(`/p/{{ slug }}/search?q=${encodeURIComponent(query)}`)
+                 .then(r => r.json())
+                 .then(data => { if (my === this._req) this.results = data; });
+             },
+             pick(f) {
+               this.sel = f; this.q = ''; this.results = [];
+               if (f.serving_grams) { this.unit = 'serving'; this.qty = 1; }
+               else { this.unit = 'g'; this.qty = 100; }
+             },
+             get grams() {
+               if (!this.sel) return 0;
+               if (this.unit === 'serving') {
+                 return Math.round(this.sel.serving_grams || 100);
+               }
+               const factor = { g: 1, kg: 1000, oz: 28.3495, lb: 453.592 }[this.unit] || 1;
+               return Math.round((+this.qty || 0) * factor);
+             },
+             get kcalPreview() {
+               if (!this.sel || !this.sel.kcal_per_100g) return null;
+               return Math.round(this.sel.kcal_per_100g * this.grams / 100);
+             },
+             calText(f) {
+               let t = f.kcal_per_100g ? Math.round(f.kcal_per_100g) + ' Cal/100g' : '';
+               if (f.serving_label) t += (t ? ' · ' : '') + f.serving_label;
+               return t;
+             },
+           }">
     <div class="px-5 py-3 flex items-center justify-between border-b border-gray-100 dark:border-gray-700">
       <h2 class="font-semibold capitalize {% if meal == default_meal %}text-accent{% endif %}">
         {{ meal }}{% if meal == default_meal %} <span class="text-xs font-normal text-gray-400">· now</span>{% endif %}
       </h2>
-      <button @click="open = !open" class="text-accent font-semibold text-sm">+ Add food</button>
+      <button @click="open = !open; $nextTick(() => { if (open && $refs.qInput) $refs.qInput.focus() })"
+              class="text-accent font-semibold text-sm">+ Add food</button>
     </div>
 
     {% if meal_entries %}
@@ -190,20 +224,55 @@
     </ul>
     {% endif %}
 
-    {# ---- Add-food form ---- #}
+    {# ---- Add-food form: typeahead lookup over custom/USDA/branded foods ---- #}
     <div x-show="open" x-cloak class="px-5 py-4 border-t border-gray-100 dark:border-gray-700">
       <form hx-post="/p/{{ slug }}/entry" hx-target="#dashboard" hx-swap="outerHTML"
             class="space-y-3">
         <input type="hidden" name="meal" value="{{ meal }}">
-        <select name="food_id" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700"
-                x-model="foodId" @change="foodId == 'new' ? showNew = true : showNew = false">
-          <option value="0">＋ New food…</option>
-          {% for f in foods %}
-          <option value="{{ f.id }}">{{ f.name }}{% if f.kcal_per_100g %} ({{ f.kcal_per_100g | round | int }} Cal/100g){% endif %}</option>
-          {% endfor %}
-        </select>
+        <input type="hidden" name="kind" :value="sel ? sel.kind : 'custom'">
+        <input type="hidden" name="food_id" :value="sel ? sel.id : 0">
 
-        <div x-show="showNew" x-cloak class="space-y-2">
+        {# -- search box + results -- #}
+        <div x-show="mode === 'search' && !sel">
+          <input type="text" x-ref="qInput" x-model="q" @input.debounce.300ms="search()"
+                 placeholder="Search foods — e.g. egg, yogurt, pizza"
+                 autocomplete="off" enterkeyhint="search"
+                 class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+          <ul x-show="results.length"
+              class="mt-1 divide-y divide-gray-100 dark:divide-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg overflow-hidden">
+            <template x-for="f in results" :key="f.kind + '-' + f.id">
+              <li>
+                <button type="button" @click="pick(f)"
+                        class="w-full text-left px-3 py-3 min-h-[44px] hover:bg-gray-50 dark:hover:bg-gray-700">
+                  <span class="font-medium block truncate"
+                        x-text="f.brand ? f.name + ' — ' + f.brand : f.name"></span>
+                  <span class="text-xs text-gray-500 dark:text-gray-400 block truncate"
+                        x-text="calText(f)"></span>
+                </button>
+              </li>
+            </template>
+          </ul>
+          <p x-show="q.trim().length >= 2 && !results.length"
+             class="text-sm text-gray-400 mt-1">No matches — add it as a new food below.</p>
+        </div>
+
+        {# -- picked-food card -- #}
+        <div x-show="sel" class="rounded-lg border border-accent/50 bg-accent/5 px-3 py-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-semibold truncate" x-text="sel ? sel.name : ''"></p>
+              <p class="text-xs text-gray-500 dark:text-gray-400"
+                 x-text="sel ? (sel.brand || (sel.kind === 'usda' ? 'USDA database' : 'My foods')) : ''"></p>
+            </div>
+            <button type="button" @click="sel = null"
+                    class="shrink-0 text-sm font-semibold text-accent px-2 py-1.5">Change</button>
+          </div>
+          <p x-show="kcalPreview" class="text-sm text-gray-600 dark:text-gray-300 mt-1">
+            ≈ <b x-text="kcalPreview"></b> Cal · <span x-text="grams"></span> g</p>
+        </div>
+
+        {# -- new-food fields (fallback when nothing matches) -- #}
+        <div x-show="mode === 'new'" class="space-y-2">
           <input type="text" name="new_name" placeholder="Food name"
                  class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
           <div class="grid grid-cols-2 gap-2">
@@ -218,16 +287,29 @@
           </div>
         </div>
 
-        <div class="flex gap-2">
-          <input type="number" name="qty" step="any" min="0" placeholder="Amount" required
+        {# -- quantity + log -- #}
+        <div x-show="sel || mode === 'new'" class="flex gap-2 items-center">
+          <input type="number" name="qty" x-model="qty" step="any" min="0" inputmode="decimal"
+                 x-show="unit !== 'serving'"
                  class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
-          <select name="unit" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+          <span x-show="unit === 'serving'"
+                class="flex-1 text-sm text-gray-500 dark:text-gray-400 px-1 truncate"
+                x-text="sel && sel.serving_label ? sel.serving_label : '1 serving'"></span>
+          <select name="unit" x-model="unit"
+                  class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
             <option value="g">g</option>
             <option value="oz">oz</option>
             <option value="lb">lb</option>
+            <option value="serving">serving</option>
           </select>
-          <button class="bg-accent text-white rounded-lg px-5 font-semibold">Log</button>
+          <button class="bg-accent text-white rounded-lg px-5 min-h-[44px] font-semibold">Log</button>
         </div>
+
+        {# -- mode toggle -- #}
+        <button type="button" x-show="mode === 'search' && !sel" @click="mode = 'new'"
+                class="text-sm text-gray-400 hover:text-accent">＋ Can't find it? Add a new food</button>
+        <button type="button" x-show="mode === 'new'" @click="mode = 'search'; unit = 'g'"
+                class="text-sm text-gray-400 hover:text-accent">← Back to search</button>
       </form>
       {# ---- Scan shortcut: keeps the meal context so a confirmed scan
            logs one serving straight into this meal ---- #}
