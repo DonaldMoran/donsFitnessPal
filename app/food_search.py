@@ -23,7 +23,8 @@ def _norm(name: str) -> str:
 def search(db: sqlite3.Connection, query: str, limit: int = 10) -> list[dict]:
     """Case-insensitive substring match with sensible ranking.
 
-    Order: the user's own custom foods first. Then USDA whole foods before
+    Order: the user's own foods (custom, label-photo saves, scanned
+    barcodes) first. Then USDA whole foods before
     branded products only when the single word names a real USDA food ("egg",
     "milk"); a word with no USDA food starting with it ("nutella", "oreo") or
     a multi-word phrase ("chicken breast") reads like a brand lookup, so
@@ -41,11 +42,15 @@ def search(db: sqlite3.Connection, query: str, limit: int = 10) -> list[dict]:
     branded: list[dict] = []
     usda: list[dict] = []
 
-    # The user's own foods (ad-hoc customs) always come first.
+    # Everything the user saved themselves comes first: ad-hoc customs,
+    # label-photo saves, and scanned barcodes (same model as the quick-add
+    # list — only imported 'usda_branded' rows are excluded). Matching just
+    # 'custom' once made label-scan foods invisible to the typeahead.
     for r in db.execute(
             """SELECT id, name, brand, kcal_per_100g, protein_g_per_100g,
                       carbs_g_per_100g, fat_g_per_100g, serving_grams, serving_label
-               FROM foods WHERE source = 'custom' AND name LIKE ? COLLATE NOCASE
+               FROM foods WHERE source <> 'usda_branded'
+                 AND name LIKE ? COLLATE NOCASE
                ORDER BY LENGTH(name) LIMIT ?""", (like, limit)):
         d = dict(r)
         d["kind"] = "custom"
@@ -54,7 +59,7 @@ def search(db: sqlite3.Connection, query: str, limit: int = 10) -> list[dict]:
     for r in db.execute(
             """SELECT id, name, brand, kcal_per_100g, protein_g_per_100g,
                       carbs_g_per_100g, fat_g_per_100g, serving_grams, serving_label
-               FROM foods WHERE source IN ('usda_branded', 'off')
+               FROM foods WHERE source = 'usda_branded'
                  AND name LIKE ? COLLATE NOCASE
                ORDER BY (name LIKE ?) DESC, LENGTH(name)
                LIMIT ?""", (like, f"{q}%", limit)):
