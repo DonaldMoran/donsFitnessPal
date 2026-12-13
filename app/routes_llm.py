@@ -38,8 +38,8 @@ Rules:
 - Never invent nutrition numbers."""
 
 
-def _parse_with_llm(text: str, meal: str) -> dict:
-    raw = chat(config.llm, [
+async def _parse_with_llm(text: str, meal: str) -> dict:
+    raw = await chat(config.llm, [
         {"role": "system", "content": PARSE_PROMPT},
         {"role": "user", "content": f"Default meal: {meal}. Description: {text}"},
     ], json_mode=True)
@@ -97,7 +97,7 @@ async def ai_parse(request: Request, slug: str,
     if meal not in MEALS:
         meal = ""
     try:
-        data = _parse_with_llm(text, meal or "snack")
+        data = await _parse_with_llm(text, meal or "snack")
     except RuntimeError as exc:
         return templates.TemplateResponse(request, "ai.html", {
             "profile": {"name": slug}, "slug": slug, "meals": MEALS,

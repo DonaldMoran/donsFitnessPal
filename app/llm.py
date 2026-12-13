@@ -15,8 +15,12 @@ from .config import LLMConfig
 TIMEOUT = 120.0
 
 
-def chat(cfg: LLMConfig, messages: list[dict], json_mode: bool = False) -> str:
-    """Single chat completion. Raises RuntimeError on failure."""
+async def chat(cfg: LLMConfig, messages: list[dict], json_mode: bool = False) -> str:
+    """Single chat completion. Raises RuntimeError on failure.
+
+    Async so a slow LLM call never blocks the event loop (the rest of the
+    app keeps serving while we wait).
+    """
     headers = {"Content-Type": "application/json"}
     if cfg.api_key:
         headers["Authorization"] = f"Bearer {cfg.api_key}"
@@ -26,15 +30,18 @@ def chat(cfg: LLMConfig, messages: list[dict], json_mode: bool = False) -> str:
         payload["response_format"] = {"type": "json_object"}
     url = cfg.base_url.rstrip("/") + "/chat/completions"
     try:
-        resp = httpx.post(url, json=payload, headers=headers, timeout=TIMEOUT)
-        resp.raise_for_status()
+        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+            resp = await client.post(url, json=payload, headers=headers)
+            resp.raise_for_status()
+    except httpx.TimeoutException as exc:
+        raise RuntimeError(f"LLM timed out after {TIMEOUT:.0f}s: {exc}") from exc
     except httpx.HTTPError as exc:
         raise RuntimeError(f"LLM server unreachable ({cfg.base_url}): {exc}") from exc
     return resp.json()["choices"][0]["message"]["content"] or ""
 
 
-def chat_vision(cfg: LLMConfig, prompt: str, image_b64: str,
-                json_mode: bool = False) -> str:
+async def chat_vision(cfg: LLMConfig, prompt: str, image_b64: str,
+                      json_mode: bool = False) -> str:
     """Completion with one image (data URL or bare base64)."""
     if not image_b64.startswith("data:"):
         image_b64 = f"data:image/jpeg;base64,{image_b64}"
@@ -42,7 +49,7 @@ def chat_vision(cfg: LLMConfig, prompt: str, image_b64: str,
         {"type": "text", "text": prompt},
         {"type": "image_url", "image_url": {"url": image_b64}},
     ]}]
-    return chat(cfg, messages, json_mode=json_mode)
+    return await chat(cfg, messages, json_mode=json_mode)
 
 
 def extract_json(text: str) -> dict | list:

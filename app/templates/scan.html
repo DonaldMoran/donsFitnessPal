@@ -10,11 +10,22 @@
   {# ---- Barcode ---- #}
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
     <h2 class="font-semibold">Barcode</h2>
-    <form method="post" action="/p/{{ slug }}/barcode" id="barcodeForm" class="flex gap-2">
+    <form method="post" action="/p/{{ slug }}/barcode" id="barcodeForm" class="flex gap-2"
+          x-data="{ busy: false }" @submit="busy = true">
       <input type="text" name="code" id="barcodeInput" inputmode="numeric"
-             placeholder="Enter or scan barcode"
+             placeholder="Enter or scan barcode" :disabled="busy"
              class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-3">
-      <button class="bg-accent text-white rounded-lg px-5 font-semibold">Look up</button>
+      <button :disabled="busy"
+              class="bg-accent text-white rounded-lg px-5 font-semibold disabled:opacity-60">
+        <span x-show="!busy">Look up</span>
+        <span x-show="busy" x-cloak class="inline-flex items-center gap-2">
+          <svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+          </svg>
+          Looking…
+        </span>
+      </button>
     </form>
     <button type="button" onclick="startScan()"
             class="w-full border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg py-4 text-gray-500 dark:text-gray-400 font-semibold">
@@ -30,10 +41,24 @@
     <p class="text-sm text-gray-500 dark:text-gray-400">
       Snap the facts panel; you'll review the numbers before anything is saved.</p>
     <form method="post" action="/p/{{ slug }}/label-photo"
-          enctype="multipart/form-data" class="space-y-2">
+          enctype="multipart/form-data" class="space-y-2"
+          x-data="{ busy: false }" @submit="busy = true">
       <input type="file" name="photo" accept="image/*" capture="environment" required
+             :disabled="busy"
              class="block w-full text-sm text-gray-500 file:mr-3 file:rounded-lg file:border-0 file:bg-accent file:text-white file:px-4 file:py-3 file:font-semibold">
-      <button class="w-full bg-accent text-white rounded-lg py-3 font-semibold">Read the label</button>
+      <button :disabled="busy"
+              class="w-full bg-accent text-white rounded-lg py-3 font-semibold disabled:opacity-60">
+        <span x-show="!busy">Read the label</span>
+        <span x-show="busy" x-cloak class="inline-flex items-center gap-2 justify-center">
+          <svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+          </svg>
+          Reading label…
+        </span>
+      </button>
+      <p x-show="busy" x-cloak class="text-xs text-gray-500 dark:text-gray-400">
+        Reading the photo usually takes a few seconds — hang tight.</p>
     </form>
   </section>
 </div>

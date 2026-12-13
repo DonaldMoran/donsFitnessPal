@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import base64
 import re
+from io import BytesIO
 
 import httpx
+from PIL import Image, ImageOps
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse
@@ -49,13 +51,15 @@ Rules:
 - Use null for anything not visible. Never guess numbers that aren't there."""
 
 
-def _off_lookup(code: str) -> dict | None:
+async def _off_lookup(code: str) -> dict | None:
     """Fetch + normalize a product from Open Food Facts. None if not found."""
     url = OFF_URL.format(code=code) + "?fields=" + OFF_FIELDS
     try:
-        r = httpx.get(url, timeout=15,
-                      headers={"User-Agent": "donsFitnessPal/1.0 (self-hosted)"})
-        data = r.json()
+        async with httpx.AsyncClient(
+                timeout=15,
+                headers={"User-Agent": "donsFitnessPal/1.0 (self-hosted)"}) as client:
+            r = await client.get(url)
+            data = r.json()
     except (httpx.HTTPError, ValueError):
         return None
     prod = data.get("product") or {}
@@ -119,7 +123,7 @@ async def barcode_lookup(request: Request, slug: str, code: str = Form(...)):
             cached = False
 
     if food is None and config.food_data.open_food_facts:
-        fetched = _off_lookup(code)
+        fetched = await _off_lookup(code)
         if fetched:
             with get_db(config.db_path) as db:
                 cur = db.execute(
@@ -155,9 +159,14 @@ async def label_photo(request: Request, slug: str,
     if not data:
         return _dashboard(request, slug, warning="No photo received.")
     try:
-        raw = chat_vision(config.llm, LABEL_PROMPT, _b64(data), json_mode=True)
+        raw = await chat_vision(config.llm, LABEL_PROMPT,
+                                _b64(_prepare_photo(data)), json_mode=True)
         result = extract_json(raw)
     except RuntimeError as exc:
+        if "timed out" in str(exc).lower():
+            return _dashboard(request, slug,
+                              warning="Reading the label took too long — try "
+                                      "again with a closer, flatter photo.")
         return _dashboard(request, slug, warning=f"Vision failed: {exc}")
     except ValueError:
         return _dashboard(request, slug,
@@ -169,6 +178,34 @@ async def label_photo(request: Request, slug: str,
     return templates.TemplateResponse(request, "label_review.html", {
         "profile": {"name": slug}, "slug": slug, "meals": MEALS,
         "r": result})
+
+
+# Vision models read ~1500px images just as well as 4000px ones, but much
+# faster. iPhone originals are 3000-4000px and can take half a minute or more.
+VISION_MAX_SIDE = 1568
+
+
+def _prepare_photo(data: bytes) -> bytes:
+    """Fix EXIF orientation and downscale for fast, reliable vision reads.
+
+    Falls back to the original bytes if the image can't be decoded (e.g. an
+    exotic format), so behavior degrades to what it was before.
+    """
+    try:
+        img = Image.open(BytesIO(data))
+        img = ImageOps.exif_transpose(img)
+        if max(img.size) > VISION_MAX_SIDE:
+            ratio = VISION_MAX_SIDE / max(img.size)
+            img = img.resize((max(1, round(img.width * ratio)),
+                              max(1, round(img.height * ratio))),
+                             Image.Resampling.LANCZOS)
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+        buf = BytesIO()
+        img.save(buf, "JPEG", quality=85)
+        return buf.getvalue()
+    except Exception:
+        return data
 
 
 def _b64(data: bytes) -> str:
