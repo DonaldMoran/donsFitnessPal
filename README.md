@@ -20,7 +20,3 @@ Edit `config.yaml` (or copy it to `config.local.yaml` for machine-specific overr
 - **Server**: host/port. Default binds `0.0.0.0` so other devices on your LAN can connect.
 
 See `USER_GUIDE.md` for full documentation (usage, backups, switching LLMs, remote access).
-
-## Status
-
-Under active development — see the project plan for phases.

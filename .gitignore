@@ -6,6 +6,7 @@ __pycache__/
 
 # Local data (SQLite DBs, USDA downloads, uploads) — never commit
 data/
+backups/
 
 # Secrets / local overrides
 config.local.yaml

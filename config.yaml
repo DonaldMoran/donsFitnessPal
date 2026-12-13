@@ -2,6 +2,7 @@
 # Copy to config.local.yaml for machine-specific overrides (config.local.yaml wins).
 
 server:
+  # Used by run.sh. HOST / PORT environment variables override these.
   host: 0.0.0.0        # 0.0.0.0 = reachable from other devices on your LAN
   port: 8000
 

@@ -8,4 +8,9 @@ if [ ! -d .venv ]; then
   .venv/bin/pip install -q -r requirements.txt
 fi
 
-exec .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}"
+# Host/port come from config.yaml (server.host / server.port, config.local.yaml
+# wins). HOST / PORT environment variables override the config values.
+read -r CFG_HOST CFG_PORT <<< "$(.venv/bin/python -c \
+  'from app.config import load_config; c = load_config(); print(c.server.host, c.server.port)')"
+
+exec .venv/bin/uvicorn app.main:app --host "${HOST:-$CFG_HOST}" --port "${PORT:-$CFG_PORT}"
