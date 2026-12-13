@@ -13,6 +13,24 @@
     {% endfor %}
   </div>
 
+  <div x-data="{ open: false }"
+       class="rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600">
+    <button @click="open = !open"
+            class="w-full flex items-center justify-center gap-2 px-5 py-4 min-h-[48px] text-accent font-semibold">
+      <i data-lucide="plus" class="w-5 h-5"></i>
+      <span x-text="open ? 'Cancel' : 'Add a profile'"></span>
+    </button>
+    <form x-show="open" x-cloak method="post" action="/p/_new"
+          class="px-4 pb-4 flex gap-2">
+      <input type="text" name="name" required maxlength="40" autofocus
+             placeholder="Name, e.g. Grandma"
+             class="flex-1 min-w-0 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+      <button class="bg-accent text-white rounded-lg px-5 py-3 font-semibold whitespace-nowrap">
+        Create
+      </button>
+    </form>
+  </div>
+
   <details class="bg-white dark:bg-gray-800 rounded-xl shadow-sm px-5 py-4">
     <summary class="font-semibold cursor-pointer flex items-center gap-2">
       <i data-lucide="download" class="w-4 h-4 text-accent"></i>Install as an app

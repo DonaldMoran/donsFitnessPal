@@ -16,7 +16,7 @@ Then open http://localhost:8000 (or http://YOUR_COMPUTER_IP:8000 from your phone
 Edit `config.yaml` (or copy it to `config.local.yaml` for machine-specific overrides):
 
 - **LLM**: point `llm.base_url` at any OpenAI-compatible server (Basalt, Ollama, LM Studio).
-- **Profiles**: add/remove family members under `profiles`.
+- **Profiles**: `profiles` seeds the first run only; after that, add/rename/delete profiles in the app (picker page + Settings).
 - **Server**: host/port. Default binds `0.0.0.0` so other devices on your LAN can connect.
 
 See `USER_GUIDE.md` for full documentation (usage, backups, switching LLMs, remote access).

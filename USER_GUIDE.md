@@ -185,7 +185,7 @@ food_data:
 database:
   path: data/app.db            # single SQLite file — this is what you back up
 
-profiles:
+profiles:                        # first-run seeds only — see below
   - slug: dad                  # slug = the URL part: /p/dad
     name: Dad
   - slug: mom
@@ -194,8 +194,18 @@ profiles:
     name: Kid
 ```
 
-**Adding a family member:** add an entry under `profiles` (any unique slug),
-restart, and their page is at `/p/<slug>`.
+**Managing profiles:** these entries are only inserted when the database is
+empty (first run). After that, profiles are managed in the app itself:
+
+- **Add** — on the "Who's logging?" screen (`/`), tap **Add a profile**.
+- **Rename** — Settings → Profile name. Only the display name changes;
+  the bookmarked link `/p/<slug>` stays the same.
+- **Delete** — Settings → Delete this profile (with a confirm step). This
+  permanently removes that person's logs, goals, and history. The last
+  remaining profile can't be deleted.
+
+Profiles deleted in the app stay deleted across restarts — they are not
+re-seeded from `config.yaml`.
 
 ## Switching LLM providers
 

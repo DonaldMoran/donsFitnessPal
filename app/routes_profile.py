@@ -1,10 +1,11 @@
-"""Profile settings + weight-projection planner."""
+"""Profile management (create/rename/delete) + settings + weight planner."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .config import AppConfig
 from .db import get_db
@@ -19,6 +20,40 @@ templates = None
 config: AppConfig = None
 
 DEFAULT_AGE = 40  # used for the estimate when birth year is unknown
+MAX_NAME_LEN = 40
+
+
+def _clean_name(raw: str) -> str:
+    """Collapse whitespace and cap length. Empty string if unusable."""
+    return " ".join(raw.split())[:MAX_NAME_LEN]
+
+
+def _slugify(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return slug or "profile"
+
+
+def _unique_slug(db, base: str) -> str:
+    slug, n = base, 2
+    while db.execute("SELECT 1 FROM profiles WHERE slug = ?",
+                     (slug,)).fetchone():
+        slug = f"{base}-{n}"
+        n += 1
+    return slug
+
+
+@router.post("/_new", response_class=HTMLResponse)
+async def create_profile(request: Request, name: str = Form("")):
+    """Create a profile from the picker page. Registered before the
+    /{slug}/... routes; '_new' can never collide with a real slug."""
+    name = _clean_name(name)
+    if not name:
+        return RedirectResponse("/")
+    with get_db(config.db_path) as db:
+        slug = _unique_slug(db, _slugify(name))
+        db.execute("INSERT INTO profiles (slug, name) VALUES (?, ?)",
+                   (slug, name))
+    return RedirectResponse(f"/p/{slug}")
 
 
 def _age(birth_year: int | None) -> int:
@@ -47,7 +82,7 @@ async def settings_page(request: Request, slug: str, toast: str = ""):
 
 
 @router.post("/{slug}/settings", response_class=HTMLResponse)
-async def save_settings(request: Request, slug: str,
+async def save_settings(request: Request, slug: str, name: str = Form(""),
                         sex: str = Form(""), birth_year: str = Form(""),
                         height_ft: str = Form(""), height_in: str = Form("")):
     sex = sex if sex in ("m", "f") else None
@@ -64,10 +99,31 @@ async def save_settings(request: Request, slug: str,
         pass
 
     with get_db(config.db_path) as db:
-        pid = get_profile(db, slug)["id"]
-        db.execute("UPDATE profiles SET sex = ?, birth_year = ?, height_in = ? "
-                   "WHERE id = ?", (sex, birth_year, height, pid))
+        profile = get_profile(db, slug)
+        pid = profile["id"]
+        # Rename: display name only — the slug (and bookmarked URL) never
+        # changes. A blank name field keeps the current name.
+        new_name = _clean_name(name) or profile["name"]
+        db.execute("UPDATE profiles SET name = ?, sex = ?, birth_year = ?, "
+                   "height_in = ? WHERE id = ?",
+                   (new_name, sex, birth_year, height, pid))
     return await settings_page(request, slug, toast="Settings saved")
+
+
+@router.post("/{slug}/delete", response_class=HTMLResponse)
+async def delete_profile(request: Request, slug: str):
+    """Delete a profile; ON DELETE CASCADE removes all their data.
+    Guardrail: the last remaining profile can't be deleted."""
+    with get_db(config.db_path) as db:
+        profile = get_profile(db, slug)
+        if profile is None:
+            return RedirectResponse("/")
+        n = db.execute("SELECT COUNT(*) AS n FROM profiles").fetchone()["n"]
+        if n <= 1:
+            return await settings_page(
+                request, slug, toast="Keep at least one profile")
+        db.execute("DELETE FROM profiles WHERE id = ?", (profile["id"],))
+    return RedirectResponse("/")
 
 
 @router.get("/{slug}/plan", response_class=HTMLResponse)

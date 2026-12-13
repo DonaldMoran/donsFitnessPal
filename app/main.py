@@ -31,13 +31,20 @@ for mod in (routes_log, routes_pages, routes_food, routes_llm, routes_scan,
 
 
 def _seed_profiles() -> None:
+    """Seed profiles only on a fresh database.
+
+    config.yaml is the first-run convenience; after that, profiles are
+    managed in the app (create/rename/delete) and must never be touched
+    here — a profile the user deletes stays deleted across restarts.
+    """
     with get_db(config.db_path) as db:
-        known = {r["slug"] for r in
-                 db.execute("SELECT slug FROM profiles").fetchall()}
-        for p in config.profiles:
-            if p.slug not in known:
-                db.execute("INSERT INTO profiles (slug, name) VALUES (?, ?)",
-                           (p.slug, p.name))
+        n = db.execute("SELECT COUNT(*) AS n FROM profiles").fetchone()["n"]
+        if n:
+            return
+        seeds = [(p.slug, p.name) for p in config.profiles] or [("me", "Me")]
+        for slug, name in seeds:
+            db.execute("INSERT INTO profiles (slug, name) VALUES (?, ?)",
+                       (slug, name))
 
 
 def _profiles() -> list[dict]:
