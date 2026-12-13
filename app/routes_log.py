@@ -90,7 +90,7 @@ async def add_entry(request: Request, slug: str,
             return _dashboard(request, slug, status_code=404)
         pid = profile["id"]
 
-        food_id_col, usda_fdc_id = (food_id, None)
+        food_id_col, usda_fdc_id, recipe_id = food_id, None, None
 
         if food_id:
             from .food_search import get_by_id
@@ -118,6 +118,11 @@ async def add_entry(request: Request, slug: str,
             if kind == "usda":
                 # USDA rows have no foods.id — snapshot the fdc id instead.
                 food_id_col, usda_fdc_id = None, food_id
+            elif kind == "recipe":
+                # Recipes aren't foods rows — link the entry to the recipe so
+                # it can be traced (and cleaned up) with it. Nutrition stays
+                # snapshot-based, so the log survives recipe deletion.
+                food_id_col, recipe_id = None, food_id
         else:
             # Create an ad-hoc custom food from the inline form.
             new_kcal = _num(new_kcal)
@@ -173,10 +178,12 @@ async def add_entry(request: Request, slug: str,
 
         db.execute(
             """INSERT INTO entries (profile_id, meal, food_id, usda_fdc_id,
-                   name_snapshot, grams, kcal, protein_g, carbs_g, fat_g)
-               VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (pid, meal, food_id_col, usda_fdc_id, name, grams, round(kcal, 1),
-             round(protein, 1), round(carbs, 1), round(fat, 1)))
+                   recipe_id, name_snapshot, grams, kcal, protein_g, carbs_g,
+                   fat_g)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            (pid, meal, food_id_col, usda_fdc_id, recipe_id, name, grams,
+             round(kcal, 1), round(protein, 1), round(carbs, 1),
+             round(fat, 1)))
     return _dashboard(request, slug, toast=f"Logged {name} ({label})")
 
 
@@ -327,13 +334,13 @@ async def copy_entries(request: Request, slug: str,
                 clock = parts[1] if len(parts) == 2 else "12:00:00"
                 cur = db.execute(
                     """INSERT INTO entries (profile_id, meal, food_id,
-                           usda_fdc_id, off_product_id, name_snapshot, grams,
-                           kcal, protein_g, carbs_g, fat_g, logged_at)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           usda_fdc_id, off_product_id, recipe_id, name_snapshot,
+                           grams, kcal, protein_g, carbs_g, fat_g, logged_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (dest_pid, m, r["food_id"], r["usda_fdc_id"],
-                     r["off_product_id"], r["name_snapshot"], r["grams"],
-                     r["kcal"], r["protein_g"], r["carbs_g"], r["fat_g"],
-                     f"{date_str} {clock}"))
+                     r["off_product_id"], r["recipe_id"], r["name_snapshot"],
+                     r["grams"], r["kcal"], r["protein_g"], r["carbs_g"],
+                     r["fat_g"], f"{date_str} {clock}"))
                 ids.append(cur.lastrowid)
 
         # ---- Toast summary ----

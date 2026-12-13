@@ -76,6 +76,7 @@
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5"
            x-data="{
              q: '', results: [], added: [], timer: null,
+             aiText: '', aiBusy: false, aiError: '', servings: 4,
              search() {
                clearTimeout(this.timer);
                if (this.q.trim().length < 2) { this.results = []; return; }
@@ -96,6 +97,36 @@
                });
                this.q = ''; this.results = [];
              },
+             aiFill() {
+               const text = this.aiText.trim();
+               if (text.length < 3 || this.aiBusy) return;
+               this.aiBusy = true; this.aiError = '';
+               const body = new URLSearchParams();
+               body.append('description', text);
+               fetch('/p/{{ slug }}/recipes/ai-parse', { method: 'POST', body })
+                 .then(async r => {
+                   const data = await r.json();
+                   if (!r.ok) throw new Error(data.detail || 'AI fill failed');
+                   for (const it of (data.items || [])) {
+                     if (!this.added.some(a => a.kind === it.kind && a.id === it.id)) {
+                       this.added.push(it);
+                     }
+                   }
+                   this.aiText = '';
+                 })
+                 .catch(e => { this.aiError = e.message || 'AI fill failed'; })
+                 .finally(() => { this.aiBusy = false; });
+             },
+             lineCal(ing) {
+               const kcal = parseFloat(ing.kcal_per_100g);
+               if (!kcal || isNaN(kcal)) return null;
+               return Math.round(kcal * (+ing.grams || 0) / 100);
+             },
+             totalCal() { return this.added.reduce((s, i) => s + (this.lineCal(i) || 0), 0); },
+             perServing() {
+               const s = parseFloat(this.servings) || 1;
+               return Math.round(this.totalCal() / (s > 0 ? s : 1));
+             },
              totalGrams() { return Math.round(this.added.reduce((s, i) => s + (+i.grams || 0), 0)); }
            }">
     <h2 class="font-semibold mb-3">＋ New recipe</h2>
@@ -109,10 +140,24 @@
         </div>
         <div>
           <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Servings</label>
-          <input type="number" name="servings" value="4" min="1" max="99" step="1"
+          <input type="number" name="servings" x-model="servings" value="4" min="1" max="99" step="1"
                  class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
         </div>
       </div>
+
+      {% raw %}
+      <div class="space-y-2">
+        <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Describe your recipe</label>
+        <textarea x-model="aiText" rows="2" placeholder="e.g. 8 oz ground beef, 2 cloves garlic, 1 tbsp olive oil, 1 can kidney beans"
+                  class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700"></textarea>
+        <button type="button" @click="aiFill()" :disabled="aiBusy || aiText.trim().length < 3"
+                class="flex items-center gap-2 rounded-lg border border-gray-300 dark:border-gray-600 px-4 py-2 text-sm font-medium disabled:opacity-50">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span x-text="aiBusy ? 'Matching foods…' : 'Fill with AI'"></span>
+        </button>
+        <p x-show="aiError" x-text="aiError" class="text-sm text-red-600 dark:text-red-400"></p>
+      </div>
+      {% endraw %}
 
       <div>
         <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Add ingredients</label>
@@ -141,16 +186,23 @@
           <div class="flex items-center gap-2">
             <span class="flex-1 min-w-0 truncate text-sm" x-text="ing.name"></span>
             <input type="number" x-model.number="ing.grams" min="1" step="any"
-                   class="w-24 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm"
+                   class="w-20 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm"
                    title="grams">
             <span class="text-xs text-gray-400">g</span>
+            <span class="w-16 shrink-0 text-right text-xs text-gray-500 dark:text-gray-400"
+                  x-text="lineCal(ing) === null ? '' : lineCal(ing) + ' Cal'"></span>
             <button type="button" @click="added.splice(idx, 1)"
                     class="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 hover:bg-red-100 hover:text-red-600 leading-none">&times;</button>
           </div>
         </template>
-        <p class="text-sm text-gray-500 dark:text-gray-400">
-          Total: <b x-text="totalGrams()"></b> g for the whole batch
-        </p>
+        <div class="border-t border-gray-100 dark:border-gray-700 pt-2">
+          <p class="text-sm text-gray-500 dark:text-gray-400">
+            Batch total: <b x-text="totalCal()"></b> Cal · <b x-text="totalGrams()"></b> g
+          </p>
+          <p class="text-sm text-gray-500 dark:text-gray-400">
+            Per serving (<span x-text="servings"></span>): <b x-text="perServing()"></b> Cal
+          </p>
+        </div>
       </div>
       {% endraw %}
 

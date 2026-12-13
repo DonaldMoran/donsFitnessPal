@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS entries (
     food_id INTEGER REFERENCES foods(id) ON DELETE SET NULL,       -- custom food
     usda_fdc_id INTEGER,                   -- FK into usda_foods when from USDA DB
     off_product_id TEXT,                   -- Open Food Facts id when from OFF
+    recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL,  -- set when this entry logged a saved recipe
     name_snapshot TEXT NOT NULL,           -- food name at log time (survives food deletion)
     grams REAL NOT NULL,
     kcal REAL, protein_g REAL, carbs_g REAL, fat_g REAL,

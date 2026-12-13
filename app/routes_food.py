@@ -54,15 +54,17 @@ async def quick_log(request: Request, slug: str,
             fat = (food["fat_g_per_100g"] or 0) * factor
             name = food["name"]
             # Attach to an existing foods row when possible; USDA rows have
-            # no foods.id so we snapshot only.
-            food_id_col = food_id if kind != "usda" else None
+            # no foods.id so we snapshot only, and recipes link via recipe_id.
+            food_id_col = food_id if kind not in ("usda", "recipe") else None
             usda_fdc_id = food_id if kind == "usda" else None
+            recipe_id = food_id if kind == "recipe" else None
             db.execute(
                 """INSERT INTO entries (profile_id, meal, food_id, usda_fdc_id,
-                       name_snapshot, grams, kcal, protein_g, carbs_g, fat_g)
-                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                       recipe_id, name_snapshot, grams, kcal, protein_g,
+                       carbs_g, fat_g)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (get_profile(db, slug)["id"], meal, food_id_col, usda_fdc_id,
-                 name, grams, round(kcal, 1), round(protein, 1),
+                 recipe_id, name, grams, round(kcal, 1), round(protein, 1),
                  round(carbs, 1), round(fat, 1)))
     except ValueError:
         return _dashboard(request, slug, warning=f"Unknown unit '{unit}'.")

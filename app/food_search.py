@@ -20,6 +20,44 @@ def _norm(name: str) -> str:
     return " ".join(w for w in name.lower().split() if w not in _STOP)
 
 
+# Batch nutrition per recipe, summed from the per-100g snapshots stored on
+# each ingredient line (so recipes survive edits/deletions of source foods).
+_RECIPE_AGG = """SELECT r.id, r.name, r.servings,
+       COALESCE(SUM(i.grams), 0) AS total_grams,
+       COALESCE(SUM(i.grams * COALESCE(i.kcal_per_100g, 0)), 0) / 100.0 AS kcal,
+       COALESCE(SUM(i.grams * COALESCE(i.protein_g_per_100g, 0)), 0) / 100.0 AS protein_g,
+       COALESCE(SUM(i.grams * COALESCE(i.carbs_g_per_100g, 0)), 0) / 100.0 AS carbs_g,
+       COALESCE(SUM(i.grams * COALESCE(i.fat_g_per_100g, 0)), 0) / 100.0 AS fat_g
+FROM recipes r JOIN recipe_ingredients i ON i.recipe_id = r.id"""
+
+
+def _recipe_dict(r) -> dict | None:
+    """Shape one recipe aggregate row into the standard search-result dict.
+
+    Nutrition is reported two ways so every consumer works unchanged:
+    per-100g density (kcal_per_100g ...) and per serving (serving_grams is
+    one serving's weight). The standard grams math in add_entry —
+    kcal_per_100g * serving_grams / 100 — then lands exactly on the batch's
+    per-serving numbers. kcal_per_serving is a display convenience.
+    """
+    d = dict(r)
+    s = d.pop("servings") or 1
+    total = d.pop("total_grams") or 0
+    if not total:
+        return None
+    kcal = d.pop("kcal") or 0
+    d["kind"] = "recipe"
+    d["brand"] = None
+    d["serving_grams"] = total / s
+    d["serving_label"] = "1 serving"
+    d["kcal_per_serving"] = round(kcal / s, 1)
+    d["kcal_per_100g"] = kcal * 100 / total
+    d["protein_g_per_100g"] = (d.pop("protein_g") or 0) * 100 / total
+    d["carbs_g_per_100g"] = (d.pop("carbs_g") or 0) * 100 / total
+    d["fat_g_per_100g"] = (d.pop("fat_g") or 0) * 100 / total
+    return d
+
+
 def search(db: sqlite3.Connection, query: str, limit: int = 10) -> list[dict]:
     """Case-insensitive substring match with sensible ranking.
 
@@ -55,6 +93,19 @@ def search(db: sqlite3.Connection, query: str, limit: int = 10) -> list[dict]:
         d = dict(r)
         d["kind"] = "custom"
         custom.append(d)
+
+    # Saved recipes are searchable foods too — global across profiles, like
+    # everything else here (household members share meals). Ranked with the
+    # user's own creations, right after custom foods.
+    recipes: list[dict] = []
+    for r in db.execute(
+            f"""{_RECIPE_AGG}
+               WHERE r.name LIKE ? COLLATE NOCASE
+               GROUP BY r.id HAVING total_grams > 0
+               ORDER BY LENGTH(r.name) LIMIT ?""", (like, limit)):
+        d = _recipe_dict(r)
+        if d:
+            recipes.append(d)
 
     for r in db.execute(
             """SELECT id, name, brand, kcal_per_100g, protein_g_per_100g,
@@ -98,9 +149,9 @@ def search(db: sqlite3.Connection, query: str, limit: int = 10) -> list[dict]:
                          INSTR(description || ',', ',') - 1)) = ?
                  AND kcal_per_100g IS NOT NULL LIMIT 1""", (q,)).fetchone()
     if len(q.split()) == 1 and has_leading:
-        ordered = custom + usda + branded
+        ordered = custom + recipes + usda + branded
     else:
-        ordered = custom + branded + usda
+        ordered = custom + recipes + branded + usda
     return ordered[:limit]
 
 
@@ -112,6 +163,11 @@ def get_by_id(db: sqlite3.Connection, kind: str, food_id: int) -> dict | None:
                       'usda' AS source, kcal_per_100g, protein_g_per_100g,
                       carbs_g_per_100g, fat_g_per_100g, serving_grams, serving_label
                FROM usda_foods WHERE fdc_id = ?""", (food_id,)).fetchone()
+    elif kind == "recipe":
+        row = db.execute(
+            f"""{_RECIPE_AGG} WHERE r.id = ? GROUP BY r.id""",
+            (food_id,)).fetchone()
+        return _recipe_dict(row) if row else None
     else:
         row = db.execute(
             """SELECT id, name, brand, source, kcal_per_100g, protein_g_per_100g,

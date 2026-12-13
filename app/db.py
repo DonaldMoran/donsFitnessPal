@@ -34,6 +34,9 @@ _MIGRATIONS = [
     "ALTER TABLE goals ADD COLUMN protein_pct REAL",
     "ALTER TABLE goals ADD COLUMN carbs_pct REAL",
     "ALTER TABLE goals ADD COLUMN fat_pct REAL",
+    # Recipes are searchable foods: an entry logged from a recipe links to it
+    # (nutrition stays snapshot-based, so the log survives recipe deletion).
+    "ALTER TABLE entries ADD COLUMN recipe_id INTEGER REFERENCES recipes(id) ON DELETE SET NULL",
 ]
 
 

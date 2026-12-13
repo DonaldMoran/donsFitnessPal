@@ -278,7 +278,10 @@
                return Math.round(this.sel.kcal_per_100g * this.grams / 100);
              },
              calText(f) {
-               let t = f.kcal_per_100g ? Math.round(f.kcal_per_100g) + ' Cal/100g' : '';
+               // Recipes read better per serving than per 100 g.
+               let t = f.kind === 'recipe'
+                 ? (f.kcal_per_serving ? Math.round(f.kcal_per_serving) + ' Cal per serving' : '')
+                 : (f.kcal_per_100g ? Math.round(f.kcal_per_100g) + ' Cal/100g' : '');
                if (f.serving_label) t += (t ? ' · ' : '') + f.serving_label;
                return t;
              },
@@ -360,7 +363,7 @@
             <div class="min-w-0">
               <p class="font-semibold truncate" x-text="sel ? sel.name : ''"></p>
               <p class="text-xs text-gray-500 dark:text-gray-400"
-                 x-text="sel ? (sel.brand || (sel.kind === 'usda' ? 'USDA database' : 'My foods')) : ''"></p>
+                 x-text="sel ? (sel.brand || (sel.kind === 'usda' ? 'USDA database' : (sel.kind === 'recipe' ? 'Recipe' : 'My foods'))) : ''"></p>
             </div>
             <button type="button" @click="sel = null"
                     class="shrink-0 text-sm font-semibold text-accent px-2 py-1.5">Change</button>

@@ -5,17 +5,33 @@ import json
 from datetime import datetime
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from .config import AppConfig
 from .db import get_db
+from .food_search import search
 from .helpers import MEALS, get_profile
+from .llm import chat, extract_json
+from .routes_llm import _default_grams
 
 router = APIRouter(prefix="/p")
 
 # Set by main.py
 templates = None
 config: AppConfig = None
+
+RECIPE_PARSE_PROMPT = """You parse recipe ingredient descriptions into structured JSON for a calorie tracker.
+
+Return ONLY a JSON object, no prose:
+{"items": [{"query": "<food>", "qty": <number>, "unit": "<unit>"}]}
+
+Rules:
+- Split the description into individual ingredients, one item per ingredient.
+- query: a simple food name with NO quantities or amounts ("ground beef", not "1 lb ground beef").
+- qty: how much the user said; 1 if not stated.
+- unit: one of g, oz, lb, cup, tbsp, tsp, ml, piece, slice, serving. Use "serving" if not stated.
+- Include oils, butter, and seasonings as their own items when mentioned.
+- Never invent nutrition numbers."""
 
 
 def _recipe_rows(db, pid: int) -> list[dict]:
@@ -73,6 +89,78 @@ async def recipes_page(request: Request, slug: str):
     return _page(request, slug)
 
 
+@router.post("/{slug}/recipes/ai-parse")
+async def ai_parse_ingredients(request: Request, slug: str,
+                               description: str = Form(...)):
+    """Parse a free-text recipe description into matched ingredient rows.
+
+    The LLM only extracts names and amounts — every nutrition number comes
+    from the local databases via the same search() the meal typeahead uses.
+    Returns JSON (not a page re-render) so the builder keeps its in-progress
+    state; the client merges rows and dedupes by kind+id.
+    """
+    description = description.strip()
+    if len(description) < 3:
+        return JSONResponse({"detail": "Describe the recipe first."},
+                            status_code=422)
+    try:
+        raw = await chat(config.llm, [
+            {"role": "system", "content": RECIPE_PARSE_PROMPT},
+            {"role": "user", "content": f"Recipe description: {description}"},
+        ], json_mode=True)
+        data = extract_json(raw)
+    except RuntimeError as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=502)
+    except (ValueError, KeyError):
+        return JSONResponse(
+            {"detail": "Couldn't understand that — try rephrasing."},
+            status_code=422)
+    if isinstance(data, list):
+        data = {"items": data}
+    if not isinstance(data, dict) or not data.get("items"):
+        return JSONResponse(
+            {"detail": "No ingredients found — try naming them."},
+            status_code=422)
+
+    items = []
+    with get_db(config.db_path) as db:
+        for it in data["items"][:12]:
+            if not isinstance(it, dict):
+                continue
+            query = str(it.get("query") or "").strip()
+            if not query:
+                continue
+            try:
+                qty = float(it.get("qty") or 1)
+            except (TypeError, ValueError):
+                qty = 1.0
+            unit = str(it.get("unit") or "serving")
+            if unit not in ("g", "oz", "lb", "cup", "tbsp", "tsp", "ml",
+                            "piece", "slice", "serving"):
+                unit = "serving"
+            matches = search(db, query, limit=5)
+            best = matches[0] if matches else None
+            if best is None:
+                continue  # unmatched items: user adds them via the search box
+            items.append({
+                "kind": best["kind"],
+                "id": best["id"],
+                "name": (f"{best['name']} ({best['brand']})"
+                         if best.get("brand") else best["name"]),
+                "grams": _default_grams(qty, unit, best),
+                "kcal_per_100g": best.get("kcal_per_100g"),
+                "protein_g_per_100g": best.get("protein_g_per_100g"),
+                "carbs_g_per_100g": best.get("carbs_g_per_100g"),
+                "fat_g_per_100g": best.get("fat_g_per_100g"),
+            })
+    if not items:
+        return JSONResponse(
+            {"detail": "Couldn't match any foods in that description — "
+                       "add them by search instead."},
+            status_code=422)
+    return {"items": items}
+
+
 @router.post("/{slug}/recipes", response_class=HTMLResponse)
 async def create_recipe(request: Request, slug: str,
                         name: str = Form(...),
@@ -107,7 +195,9 @@ async def create_recipe(request: Request, slug: str,
                             fat_g_per_100g)
                        VALUES (?,?,?,?,?,?,?,?,?)""",
                     (rid,
-                     int(ing["id"]) if ing.get("kind") != "usda" else None,
+                     # 'recipe' kind can't go in food_id either (FK into
+                     # foods) — nutrition survives via the snapshot columns.
+                     int(ing["id"]) if ing.get("kind") not in ("usda", "recipe") else None,
                      int(ing["id"]) if ing.get("kind") == "usda" else None,
                      str(ing.get("name", "?"))[:200], grams,
                      ing.get("kcal_per_100g"), ing.get("protein_g_per_100g"),
@@ -152,10 +242,10 @@ async def log_serving(request: Request, slug: str, rid: int,
             return _page(request, slug, status_code=404)
         s = recipe["servings"] or 1
         db.execute(
-            """INSERT INTO entries (profile_id, meal, name_snapshot, grams,
-                   kcal, protein_g, carbs_g, fat_g)
-               VALUES (?,?,?,?,?,?,?,?)""",
-            (get_profile(db, slug)["id"], meal, recipe["name"],
+            """INSERT INTO entries (profile_id, meal, recipe_id, name_snapshot,
+                   grams, kcal, protein_g, carbs_g, fat_g)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (get_profile(db, slug)["id"], meal, rid, recipe["name"],
              round(recipe["g"] / s, 1),
              round(recipe["kcal"] / s, 1), round(recipe["p"] / s, 1),
              round(recipe["c"] / s, 1), round(recipe["f"] / s, 1)))
