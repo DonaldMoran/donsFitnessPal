@@ -111,6 +111,7 @@
       const kcalPerG = [4, 4, 9];
       const total = grams.reduce((a, g, i) => a + g * kcalPerG[i], 0);
       const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const labelColor = dark ? '#d1d5db' : '#4b5563';
       window._macroPie = new Chart(el, {
         type: 'pie',
         data: {
@@ -126,7 +127,6 @@
               position: 'bottom',
               labels: {
                 boxWidth: 12,
-                color: dark ? '#d1d5db' : '#4b5563',
                 generateLabels(chart) {
                   const ds = chart.data.datasets[0];
                   return chart.data.labels.map((label, i) => ({
@@ -134,6 +134,9 @@
                           (total ? Math.round(ds.data[i] / total * 100) : 0) + '%',
                     fillStyle: ds.backgroundColor[i],
                     strokeStyle: ds.backgroundColor[i],
+                    // Custom generators bypass labels.color — Chart.js draws
+                    // legend text with each item's fontColor.
+                    fontColor: labelColor,
                     lineWidth: 0,
                     index: i,
                   }));

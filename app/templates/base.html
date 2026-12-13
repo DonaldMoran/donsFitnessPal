@@ -26,6 +26,12 @@
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
   <script src="https://unpkg.com/lucide@0.462.0/dist/umd/lucide.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script>
+    // Theme-aware default text color for charts (legends, ticks).
+    // App dark mode follows the OS (Tailwind darkMode: 'media').
+    Chart.defaults.color = window.matchMedia('(prefers-color-scheme: dark)').matches
+      ? '#d1d5db' : '#4b5563';
+  </script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; }
     [x-cloak] { display: none !important; }
