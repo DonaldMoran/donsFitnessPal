@@ -1,14 +1,168 @@
 {% extends "base.html" %}
 {% block title %}{{ profile.name }} — donsFitnessPal{% endblock %}
 {% block header %}
-<a href="/" class="text-sm text-gray-500 dark:text-gray-400 hover:underline">Switch profile</a>
+<nav class="flex items-center gap-4 text-sm">
+  <a href="/p/{{ slug }}/progress" class="text-gray-500 dark:text-gray-400 hover:underline">Progress</a>
+  <a href="/p/{{ slug }}/goals" class="text-gray-500 dark:text-gray-400 hover:underline">Goals</a>
+  <a href="/" class="text-gray-500 dark:text-gray-400 hover:underline">Switch</a>
+</nav>
 {% endblock %}
 {% block content %}
-<div class="space-y-6">
-  <h1 class="text-2xl font-bold">Hey {{ profile.name }} 👋</h1>
-  <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 text-center">
-    <p class="text-gray-500 dark:text-gray-400">Phase 1 is coming up next: today's dashboard,
-      meal logging, water, and weight tracking live here.</p>
+<div id="dashboard" class="space-y-6">
+
+  {% if warning %}
+  <div class="bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 rounded-xl p-4 text-amber-800 dark:text-amber-200">
+    {{ warning }}
   </div>
+  {% endif %}
+
+  {# ---- Today's summary ---- #}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-4">
+    <div class="flex items-end justify-between">
+      <div>
+        <p class="text-sm text-gray-500 dark:text-gray-400">Today</p>
+        <p class="text-4xl font-bold">{{ totals.kcal | round|int }}
+          <span class="text-lg font-normal text-gray-400">Calories</span></p>
+      </div>
+      {% if goals.calorie_target %}
+      <p class="text-sm text-gray-500 dark:text-gray-400">goal {{ goals.calorie_target | round|int }}</p>
+      {% endif %}
+    </div>
+    {% if goals.calorie_target %}
+    <div class="h-3 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+      <div class="h-full bg-accent rounded-full" style="width: {{ [totals.kcal / goals.calorie_target * 100, 100] | min | round }}%"></div>
+    </div>
+    {% endif %}
+    <div class="grid grid-cols-3 gap-3 text-center text-sm">
+      {% for label, key, target in [('Protein','protein','protein_g'), ('Carbs','carbs','carbs_g'), ('Fat','fat','fat_g')] %}
+      <div class="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-2">
+        <p class="text-xl font-bold">{{ totals[key] | round|int }}g</p>
+        <p class="text-gray-500 dark:text-gray-400">{{ label }}{% if goals[target] %} / {{ goals[target] | round|int }}g{% endif %}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {# ---- Meals ---- #}
+  {% for meal in meals %}
+  {% set meal_entries = entries | selectattr('meal', 'equalto', meal) | list %}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm"
+           x-data="{ open: false, foodId: '0', showNew: true }">
+    <div class="px-5 py-3 flex items-center justify-between border-b border-gray-100 dark:border-gray-700">
+      <h2 class="font-semibold capitalize {% if meal == default_meal %}text-accent{% endif %}">
+        {{ meal }}{% if meal == default_meal %} <span class="text-xs font-normal text-gray-400">· now</span>{% endif %}
+      </h2>
+      <button @click="open = !open" class="text-accent font-semibold text-sm">+ Add food</button>
+    </div>
+
+    {% if meal_entries %}
+    <ul class="divide-y divide-gray-100 dark:divide-gray-700">
+      {% for e in meal_entries %}
+      <li class="px-5 py-3 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-medium truncate">{{ e.name_snapshot }}</p>
+          <p class="text-sm text-gray-500 dark:text-gray-400">
+            {{ e.grams | round(0) | int }} g · <b>{{ e.kcal | round | int }}</b> Cal</p>
+        </div>
+        <button hx-post="/p/{{ slug }}/entry/{{ e.id }}/delete"
+                hx-target="#dashboard" hx-swap="outerHTML"
+                class="shrink-0 w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 text-lg leading-none"
+                title="Remove">&times;</button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {# ---- Add-food form ---- #}
+    <div x-show="open" x-cloak class="px-5 py-4 border-t border-gray-100 dark:border-gray-700">
+      <form hx-post="/p/{{ slug }}/entry" hx-target="#dashboard" hx-swap="outerHTML"
+            class="space-y-3">
+        <input type="hidden" name="meal" value="{{ meal }}">
+        <select name="food_id" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700"
+                x-model="foodId" @change="foodId == 'new' ? showNew = true : showNew = false">
+          <option value="0">＋ New food…</option>
+          {% for f in foods %}
+          <option value="{{ f.id }}">{{ f.name }}{% if f.kcal_per_100g %} ({{ f.kcal_per_100g | round | int }} Cal/100g){% endif %}</option>
+          {% endfor %}
+        </select>
+
+        <div x-show="showNew" x-cloak class="space-y-2">
+          <input type="text" name="new_name" placeholder="Food name"
+                 class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+          <div class="grid grid-cols-2 gap-2">
+            <input type="number" name="new_kcal" step="any" min="0" placeholder="Calories per serving"
+                   class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+            <input type="number" name="new_serving_g" step="any" min="0" placeholder="Serving size (g)"
+                   class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+            <input type="number" name="new_protein" step="any" min="0" placeholder="Protein g (optional)"
+                   class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+            <input type="number" name="new_carbs" step="any" min="0" placeholder="Carbs g (optional)"
+                   class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <input type="number" name="qty" step="any" min="0" placeholder="Amount" required
+                 class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+          <select name="unit" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+            <option value="g">g</option>
+            <option value="oz">oz</option>
+            <option value="lb">lb</option>
+          </select>
+          <button class="bg-accent text-white rounded-lg px-5 font-semibold">Log</button>
+        </div>
+      </form>
+    </div>
+  </section>
+  {% endfor %}
+
+  {# ---- Water + Weight ---- #}
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
+      <h2 class="font-semibold">💧 Water</h2>
+      <p class="text-2xl font-bold">{{ water_oz }} oz
+        {% if goals.water_oz %}<span class="text-sm font-normal text-gray-400">/ {{ goals.water_oz | round|int }} oz goal</span>{% endif %}</p>
+      <div class="flex gap-2">
+        {% for oz in [8, 12, 24] %}
+        <form hx-post="/p/{{ slug }}/water" hx-target="#dashboard" hx-swap="outerHTML">
+          <input type="hidden" name="ounces" value="{{ oz }}">
+          <button class="bg-gray-100 dark:bg-gray-700 rounded-lg px-4 py-2 font-semibold hover:bg-gray-200 dark:hover:bg-gray-600">+{{ oz }}</button>
+        </form>
+        {% endfor %}
+        <form hx-post="/p/{{ slug }}/water/undo" hx-target="#dashboard" hx-swap="outerHTML" class="ml-auto">
+          <button class="text-sm text-gray-400 hover:underline">undo last</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
+      <h2 class="font-semibold">⚖️ Weight</h2>
+      {% if latest_weight %}
+      <p class="text-2xl font-bold">{{ latest_weight.value }} lb
+        <span class="text-sm font-normal text-gray-400">on {{ latest_weight.measured_on }}</span></p>
+      {% else %}
+      <p class="text-gray-500 dark:text-gray-400 text-sm">No weight logged yet.</p>
+      {% endif %}
+      <form hx-post="/p/{{ slug }}/weight" hx-target="#dashboard" hx-swap="outerHTML" class="flex gap-2">
+        <input type="number" name="value" step="0.1" min="1" max="1500" placeholder="Today's weight (lb)" required
+               class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+        <button class="bg-accent text-white rounded-lg px-4 font-semibold">Log</button>
+      </form>
+    </section>
+  </div>
+
+  {# ---- Toast with undo (inside #dashboard so HTMX swaps replace it) ---- #}
+  {% if toast %}
+  <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 6000)"
+       x-show="show" x-transition
+       class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 rounded-full shadow-lg px-5 py-3 flex items-center gap-4 z-50">
+    <span>{{ toast }}</span>
+    {% if undo_id %}
+    <button hx-post="/p/{{ slug }}/entry/{{ undo_id }}/restore"
+            hx-target="#dashboard" hx-swap="outerHTML"
+            class="font-semibold text-emerald-400 dark:text-emerald-600">Undo</button>
+    {% endif %}
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pathlib import Path
 
-from .config import load_config, PROJECT_ROOT
+from .config import load_config
 from .db import get_db, init_db
 
 config = load_config()
@@ -18,20 +18,35 @@ app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"),
           name="static")
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
+# Wire routers (they need templates + config at import time).
+from . import routes_log, routes_pages  # noqa: E402
 
-def _profiles() -> list[dict]:
+routes_log.templates = templates
+routes_log.config = config
+routes_pages.templates = templates
+routes_pages.config = config
+app.include_router(routes_log.router)
+app.include_router(routes_pages.router)
+
+
+def _seed_profiles() -> None:
     with get_db(config.db_path) as db:
-        rows = db.execute("SELECT id, slug, name FROM profiles ORDER BY id").fetchall()
-    known = {r["slug"] for r in rows}
-    # Seed any profiles from config that don't exist yet.
-    with get_db(config.db_path) as db:
+        known = {r["slug"] for r in
+                 db.execute("SELECT slug FROM profiles").fetchall()}
         for p in config.profiles:
             if p.slug not in known:
                 db.execute("INSERT INTO profiles (slug, name) VALUES (?, ?)",
                            (p.slug, p.name))
+
+
+def _profiles() -> list[dict]:
+    _seed_profiles()
     with get_db(config.db_path) as db:
         rows = db.execute("SELECT id, slug, name FROM profiles ORDER BY id").fetchall()
     return [dict(r) for r in rows]
+
+
+_seed_profiles()
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -46,13 +61,3 @@ async def index(request: Request):
 @app.get("/health")
 async def health():
     return {"status": "ok", "app": "donsFitnessPal"}
-
-
-@app.get("/p/{slug}", response_class=HTMLResponse)
-async def profile_page(request: Request, slug: str):
-    profiles = _profiles()
-    profile = next((p for p in profiles if p["slug"] == slug), None)
-    if profile is None:
-        return templates.TemplateResponse(
-            request, "index.html", {"profiles": profiles}, status_code=404)
-    return templates.TemplateResponse(request, "profile.html", {"profile": profile})
