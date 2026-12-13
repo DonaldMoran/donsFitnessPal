@@ -24,7 +24,7 @@ own food log, goals, weight, and charts — nothing is shared or mixed up.
 | Mom | `http://YOUR_SERVER:8000/p/mom` |
 | Kid | `http://YOUR_SERVER:8000/p/kid` |
 
-(Add or rename people in `config.yaml` — see Part 2.)
+(Add, rename, or delete profiles right in the app — see Part 2.)
 
 ## The dashboard
 
@@ -278,32 +278,65 @@ Suggestion: put a weekly cron job around `backup.py --keep 8` and copy the
 ## Remote access with Tailscale
 
 The server binds `0.0.0.0` for LAN use. To reach it from anywhere **without
-opening ports on your router**, use Tailscale:
+opening ports on your router**, put the server and your phones on the same
+Tailscale network (tailnet). This is how this house is set up:
 
-1. Install Tailscale on the server machine and on each phone
-   (same tailnet).
-2. On the server, serve HTTPS (needed for phone cameras):
+### 1. Account
 
-   ```bash
-   tailscale serve --bg 8000
-   ```
+Sign up for free at [tailscale.com](https://tailscale.com) — easiest with a
+Google account. One account covers the whole family.
 
-3. Each phone opens `https://<server-name>.<tailnet>.ts.net` — Tailscale
-   provides the certificate automatically.
+### 2. Server (Fedora)
 
-**Adding a family member's phone:** install the Tailscale app, sign into the
-same tailnet, approve the device in the Tailscale admin console, and bookmark
-their `/p/<slug>` URL on the tailnet address. No port forwarding, no
-exposure to the public internet.
+```bash
+sudo dnf install tailscale          # from the Fedora repo
+sudo systemctl enable --now tailscaled
+sudo tailscale up                   # prints a login URL — open it, sign in
+                                    # with the same Google account
+```
 
-> Note: `tailscale serve` needs to keep running (the `--bg` flag daemonizes
-> it; it survives reboots via Tailscale's own service).
+Find the server's tailnet address with `tailscale ip -4` (ours is
+`100.117.172.18`, machine name `victus`). **This IP never changes** — not
+across reboots, Wi-Fi changes, or moving the laptop — so it's safe to
+bookmark.
+
+### 3. Phones (iPhone)
+
+1. Install **Tailscale** from the App Store and sign in with the same
+   Google account. That's all — devices on the tailnet see each other
+   automatically (no admin-console approval needed with default settings).
+2. In **Safari**, open `http://100.117.172.18:8000`.
+3. Add it like an app: **Share → Add to Home Screen**.
+
+### What works over plain HTTP (and what doesn't)
+
+- **Everything** — logging, dashboard, recipes, goals, weight, profile
+  management — works fine over `http://` on the tailnet.
+- **Label photos** work too: that button opens the phone's native camera
+  app, which doesn't need HTTPS.
+- **The live barcode scanner** needs a secure context (HTTPS or localhost).
+  It also isn't supported by iOS Safari regardless — the app notices and
+  tells you to type the number instead, which works everywhere.
+- If you ever want the live scanner / HTTPS, run `tailscale serve --bg 8000`
+  on the server and open `https://victus.<tailnet>.ts.net` instead —
+  Tailscale provides the certificate automatically and it survives reboots.
+
+### Gotchas
+
+- **Chrome on iPhone can't resolve the name `victus`.** Chrome uses its own
+  encrypted DNS that doesn't know Tailscale's names. Use the IP address, or
+  turn off Chrome's *Settings → Privacy and Security → Use Secure DNS*.
+  Safari has no such problem.
+- **Adding a family member's phone:** install Tailscale, sign in with the
+  same account, and bookmark their `/p/<slug>` URL on the tailnet address.
+  No port forwarding, no exposure to the public internet.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|
-| Phone can't reach the server | Same Wi-Fi? Try `http://SERVER_IP:8000` from the phone's browser. Check the server machine's firewall allows port 8000. |
+| Phone can't reach the server | On the same Wi-Fi? Try `http://SERVER_IP:8000` from the phone's browser. Check the server machine's firewall allows port 8000. |
+| Can't reach the app away from home | Is Tailscale on in the app on both devices? Use the tailnet address `http://100.117.172.18:8000` (not the LAN IP). In Chrome, the name `victus` won't resolve — use the IP (see Remote access gotchas). |
 | AI entry says the LLM is unreachable | Is the LLM server running? Does `llm.base_url` match it? Test: `curl http://127.0.0.1:8080/v1/models`. |
 | Label photo scan fails | The model must support vision (`llm.vision: true`). Try a sharper, closer photo with the whole label in frame. |
 | Barcode not found | Some products aren't in USDA/Open Food Facts yet — use the label-photo option or quick-log instead. |
