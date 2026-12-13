@@ -1,19 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Scan — {{ profile.name }}{% endblock %}
 {% block header %}
-<nav class="text-sm"><a href="/p/{{ slug }}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
+<nav class="text-sm"><a href="/p/{{ slug }}{% if meal %}?meal={{ meal }}{% endif %}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
 {% endblock %}
 {% block content %}
 <div class="max-w-lg mx-auto space-y-6">
-  <h1 class="text-2xl font-bold flex items-center gap-2"><i data-lucide="scan-barcode" class="w-6 h-6 text-accent"></i>Scan</h1>
+  <h1 class="text-2xl font-bold flex items-center gap-2">
+    <i data-lucide="scan-barcode" class="w-6 h-6 text-accent"></i>
+    {% if meal %}<span>Add to <span class="capitalize">{{ meal }}</span></span>
+    {% else %}<span>Scan</span>{% endif %}</h1>
 
   {# ---- Barcode ---- #}
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
     <h2 class="font-semibold">Barcode</h2>
+    {# NOTE: never disable named inputs while busy — a disabled input is
+       dropped from the submitted form data (caused the iOS 422). Only the
+       submit button may be disabled. #}
     <form method="post" action="/p/{{ slug }}/barcode" id="barcodeForm" class="flex gap-2"
           x-data="{ busy: false }" @submit="busy = true">
+      {% if meal %}<input type="hidden" name="meal" value="{{ meal }}">{% endif %}
       <input type="text" name="code" id="barcodeInput" inputmode="numeric"
-             placeholder="Enter or scan barcode" :disabled="busy"
+             placeholder="Enter or scan barcode"
              class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-3">
       <button :disabled="busy"
               class="bg-accent text-white rounded-lg px-5 font-semibold disabled:opacity-60">
@@ -43,8 +50,10 @@
     <form method="post" action="/p/{{ slug }}/label-photo"
           enctype="multipart/form-data" class="space-y-2"
           x-data="{ busy: false }" @submit="busy = true">
+      {% if meal %}<input type="hidden" name="meal" value="{{ meal }}">{% endif %}
+      {# NOTE: no :disabled here — disabling the file input would drop the
+         photo from the multipart body (the iOS 422 black screen). #}
       <input type="file" name="photo" accept="image/*" capture="environment" required
-             :disabled="busy"
              class="block w-full text-sm text-gray-500 file:mr-3 file:rounded-lg file:border-0 file:bg-accent file:text-white file:px-4 file:py-3 file:font-semibold">
       <button :disabled="busy"
               class="w-full bg-accent text-white rounded-lg py-3 font-semibold disabled:opacity-60">

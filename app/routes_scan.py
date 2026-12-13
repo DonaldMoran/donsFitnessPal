@@ -13,6 +13,12 @@ from io import BytesIO
 import httpx
 from PIL import Image, ImageOps
 
+try:  # optional: lets us decode HEIC photos from iPhones' photo libraries
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except ImportError:
+    pass
+
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse
 
@@ -92,20 +98,29 @@ async def _off_lookup(code: str) -> dict | None:
     }
 
 
+def _valid_meal(value: str) -> str:
+    """Return value if it's a known meal, else '' (no meal context)."""
+    return value if value in MEALS else ""
+
+
 @router.get("/{slug}/scan", response_class=HTMLResponse)
 async def scan_page(request: Request, slug: str):
     from .routes_log import _dashboard
+    meal = _valid_meal(request.query_params.get("meal", ""))
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
     if profile is None:
         return _dashboard(request, slug, status_code=404)
     return templates.TemplateResponse(
-        request, "scan.html", {"profile": dict(profile), "slug": slug})
+        request, "scan.html", {"profile": dict(profile), "slug": slug,
+                               "meal": meal})
 
 
 @router.post("/{slug}/barcode", response_class=HTMLResponse)
-async def barcode_lookup(request: Request, slug: str, code: str = Form(...)):
+async def barcode_lookup(request: Request, slug: str,
+                         code: str = Form(...), meal: str = Form("")):
     from .routes_log import _dashboard
+    meal = _valid_meal(meal)
     code = "".join(ch for ch in code if ch.isdigit())
     if len(code) < 6:
         return _dashboard(request, slug, warning="That barcode looks too short.")
@@ -148,16 +163,19 @@ async def barcode_lookup(request: Request, slug: str, code: str = Form(...)):
                                   "Try a label photo instead.")
     return templates.TemplateResponse(request, "scan_result.html", {
         "profile": {"name": slug}, "slug": slug, "meals": MEALS,
-        "food": food, "cached": cached, "barcode": code})
+        "food": food, "cached": cached, "barcode": code, "meal": meal})
 
 
 @router.post("/{slug}/label-photo", response_class=HTMLResponse)
 async def label_photo(request: Request, slug: str,
-                      photo: UploadFile = File(...)):
+                      photo: UploadFile | None = File(None),
+                      meal: str = Form("")):
     from .routes_log import _dashboard
-    data = await photo.read()
+    meal = _valid_meal(meal)
+    # Optional so a dropped field shows a friendly warning instead of 422.
+    data = await photo.read() if photo is not None else b""
     if not data:
-        return _dashboard(request, slug, warning="No photo received.")
+        return _dashboard(request, slug, warning="No photo received — try again.")
     try:
         raw = await chat_vision(config.llm, LABEL_PROMPT,
                                 _b64(_prepare_photo(data)), json_mode=True)
@@ -177,7 +195,7 @@ async def label_photo(request: Request, slug: str,
                           warning="That photo doesn't look like a nutrition label.")
     return templates.TemplateResponse(request, "label_review.html", {
         "profile": {"name": slug}, "slug": slug, "meals": MEALS,
-        "r": result})
+        "r": result, "meal": meal})
 
 
 # Vision models read ~1500px images just as well as 4000px ones, but much
@@ -245,7 +263,7 @@ async def label_save(request: Request, slug: str,
                    kcal_per_100g, protein_g_per_100g, carbs_g_per_100g,
                    fat_g_per_100g, fiber_g_per_100g, sugar_g_per_100g,
                    sodium_mg_per_100g, serving_grams, serving_label)
-               VALUES (?,?,?,'label_photo',?,?,?,?,?,?,?,?,?,?)""",
+               VALUES (?,?,?,'label_photo',?,?,?,?,?,?,?,?,?)""",
             (pid, name, brand.strip() or None,
              kcal * factor, protein_g * factor, carbs_g * factor, fat_g * factor,
              _opt(fiber_g), _opt(sugar_g), _opt(sodium_mg),

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -88,3 +89,32 @@ async def service_worker():
 @app.get("/offline", response_class=HTMLResponse)
 async def offline(request: Request):
     return templates.TemplateResponse(request, "offline.html", {})
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_page(request: Request, exc: RequestValidationError):
+    """Never show raw JSON for form validation errors (e.g. a 422 when a
+    photo or barcode field fails to arrive). Show a friendly page instead."""
+    if "text/html" not in request.headers.get("accept", ""):
+        return HTMLResponse('{"detail": "validation error"}', status_code=422)
+    return HTMLResponse("""<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Something went wrong — donsFitnessPal</title>
+<script src="https://cdn.tailwindcss.com"></script></head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100
+           min-h-screen flex items-center justify-center p-6">
+  <div class="max-w-sm text-center space-y-4">
+    <p class="text-4xl">😕</p>
+    <h1 class="text-xl font-bold">That didn't go through</h1>
+    <p class="text-gray-500 dark:text-gray-400 text-sm">
+      The form was missing something — often a photo or barcode that didn't
+      make it. Nothing was saved.</p>
+    <div class="flex gap-2 justify-center pt-2">
+      <button onclick="history.back()"
+              class="rounded-lg px-5 py-3 font-semibold bg-emerald-600 text-white">
+        Go back &amp; try again</button>
+      <a href="/" class="rounded-lg px-5 py-3 text-gray-500 hover:underline">Home</a>
+    </div>
+  </div>
+</body></html>""", status_code=422)

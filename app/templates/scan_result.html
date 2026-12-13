@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ food.name }} — {{ profile.name }}{% endblock %}
 {% block header %}
-<nav class="text-sm"><a href="/p/{{ slug }}/scan" class="text-gray-500 dark:text-gray-400 hover:underline">← Scan</a></nav>
+<nav class="text-sm"><a href="/p/{{ slug }}/scan{% if meal %}?meal={{ meal }}{% endif %}" class="text-gray-500 dark:text-gray-400 hover:underline">← Scan</a></nav>
 {% endblock %}
 {% block content %}
 <div class="max-w-lg mx-auto space-y-4">
@@ -40,10 +40,10 @@
         class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
     <input type="hidden" name="kind" value="custom">
     <input type="hidden" name="food_id" value="{{ food.id }}">
-    <h2 class="font-semibold">Log it</h2>
+    <h2 class="font-semibold">{% if meal %}Add to <span class="capitalize">{{ meal }}</span>{% else %}Log it{% endif %}</h2>
     <div class="flex gap-2">
       <select name="meal" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
-        {% for m in meals %}<option value="{{ m }}">{{ m | capitalize }}</option>{% endfor %}
+        {% for m in meals %}<option value="{{ m }}" {% if m == meal %}selected{% endif %}>{{ m | capitalize }}</option>{% endfor %}
       </select>
       <input type="number" name="qty" step="any" min="0" value="1" required
              class="w-24 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-3 text-right">

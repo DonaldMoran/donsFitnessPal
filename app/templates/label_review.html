@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Review label — {{ profile.name }}{% endblock %}
 {% block header %}
-<nav class="text-sm"><a href="/p/{{ slug }}/scan" class="text-gray-500 dark:text-gray-400 hover:underline">← Scan</a></nav>
+<nav class="text-sm"><a href="/p/{{ slug }}/scan{% if meal %}?meal={{ meal }}{% endif %}" class="text-gray-500 dark:text-gray-400 hover:underline">← Scan</a></nav>
 {% endblock %}
 {% block content %}
 <div class="max-w-lg mx-auto space-y-4">
@@ -13,7 +13,7 @@
 
   <form method="post" action="/p/{{ slug }}/label-save"
         class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3"
-        x-data="{ logNow: false }">
+        x-data="{ logNow: {{ 'true' if meal else 'false' }} }">
     <div class="grid grid-cols-2 gap-2">
       <input type="text" name="name" value="{{ r.name or '' }}" placeholder="Food name" required
              class="col-span-2 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-3">
@@ -60,11 +60,11 @@
     <label class="flex items-center gap-2 pt-1">
       <input type="checkbox" x-model="logNow" name="log_now" value="1"
              class="w-5 h-5 rounded accent-emerald-500">
-      <span class="text-sm">Log one serving now ({{ meals | join(', ') }})</span>
+      <span class="text-sm">{% if meal %}Add one serving to <b class="capitalize">{{ meal }}</b>{% else %}Log one serving now ({{ meals | join(', ') }}){% endif %}</span>
     </label>
     <div x-show="logNow" x-cloak class="flex gap-2">
       <select name="meal" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm">
-        {% for m in meals %}<option value="{{ m }}">{{ m | capitalize }}</option>{% endfor %}
+        {% for m in meals %}<option value="{{ m }}" {% if m == meal %}selected{% endif %}>{{ m | capitalize }}</option>{% endfor %}
       </select>
       <input type="number" name="qty" step="any" min="0" value="1"
              class="w-20 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2 text-right text-sm">
@@ -75,8 +75,12 @@
     </div>
 
     <div class="flex gap-2 pt-2">
-      <a href="/p/{{ slug }}/scan" class="rounded-lg px-4 py-3 text-gray-500 hover:underline">Discard</a>
-      <button class="flex-1 bg-accent text-white rounded-lg py-3 font-semibold text-lg">Save food</button>
+      <a href="/p/{{ slug }}/scan{% if meal %}?meal={{ meal }}{% endif %}" class="rounded-lg px-4 py-3 text-gray-500 hover:underline">Discard</a>
+      <button class="flex-1 bg-accent text-white rounded-lg py-3 font-semibold text-lg">
+        {% if meal %}
+        <span x-show="!logNow" x-cloak>Save food</span>
+        <span x-show="logNow">Save &amp; add to <span class="capitalize">{{ meal }}</span></span>
+        {% else %}Save food{% endif %}</button>
     </div>
   </form>
 </div>

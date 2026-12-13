@@ -229,6 +229,13 @@
           <button class="bg-accent text-white rounded-lg px-5 font-semibold">Log</button>
         </div>
       </form>
+      {# ---- Scan shortcut: keeps the meal context so a confirmed scan
+           logs one serving straight into this meal ---- #}
+      <a href="/p/{{ slug }}/scan?meal={{ meal }}"
+         class="mt-3 w-full flex items-center justify-center gap-2 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg py-3 text-sm font-semibold text-gray-500 dark:text-gray-400 hover:border-accent hover:text-accent">
+        <i data-lucide="camera" class="w-4 h-4 pointer-events-none"></i>
+        Scan barcode or take a label photo
+      </a>
     </div>
   </section>
   {% endfor %}
