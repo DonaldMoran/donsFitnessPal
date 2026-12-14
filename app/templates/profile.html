@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ profile.name }} — donsFitnessPal{% endblock %}
 {% block header %}
-<nav class="flex items-center gap-4 text-sm">
+<nav class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
   <a href="/p/{{ slug }}/coach" class="flex items-center gap-1 text-accent font-semibold hover:underline"><i data-lucide="message-circle-heart" class="w-4 h-4"></i>Coach</a>
   <a href="/p/{{ slug }}/ai" class="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:underline"><i data-lucide="sparkles" class="w-4 h-4"></i>AI entry</a>
   <a href="/p/{{ slug }}/scan" class="text-gray-500 dark:text-gray-400 hover:underline">Scan</a>
