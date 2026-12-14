@@ -9,7 +9,8 @@ from fastapi.responses import HTMLResponse
 
 from .config import AppConfig
 from .db import get_db
-from .helpers import MEALS, MAX_ENTRY_GRAMS, MAX_ENTRY_KCAL, get_profile
+from .helpers import (MEALS, MAX_ENTRY_GRAMS, MAX_ENTRY_KCAL, get_profile,
+                      servings_label)
 from .units import to_grams
 
 router = APIRouter(prefix="/p")
@@ -55,11 +56,12 @@ async def add_entry(request: Request, slug: str,
                     new_fat: str = Form(""),
                     new_serving_g: str = Form(""),
                     confirm: int = Form(0)):
-    """Log one serving of a searched food, or an ad-hoc new food.
+    """Log a food, or an ad-hoc new food.
 
     kind selects where food_id lives: 'usda' -> usda_foods (fdc_id),
-    anything else -> the profile's foods table. unit='serving' uses the
-    food's own serving size instead of qty*unit.
+    anything else -> the profile's foods table. unit='serving' treats qty
+    as the number of servings (fractions allowed) and scales the food's
+    own serving size accordingly.
     """
     if meal not in MEALS:
         meal = "snack"
@@ -98,8 +100,13 @@ async def add_entry(request: Request, slug: str,
             if food is None:
                 return _dashboard(request, slug, warning="Food not found.")
             if unit == "serving":
-                grams = food.get("serving_grams") or 100.0
-                label = food.get("serving_label") or f"{grams:g} g"
+                # qty is the number of servings (fractions allowed); 0/blank
+                # falls back to a single serving.
+                per = food.get("serving_grams") or 100.0
+                n = qty_n if qty_n > 0 else 1.0
+                grams = per if n == 1 else round(per * n, 1)
+                label = ((food.get("serving_label") or f"{grams:g} g")
+                         if n == 1 else servings_label(n))
             else:
                 resolved = _weight_label()
                 if resolved is None:
@@ -139,8 +146,9 @@ async def add_entry(request: Request, slug: str,
                 if new_serving_g <= 0:
                     return _dashboard(request, slug,
                                       warning="Add a serving size (g) for the new food.")
-                grams = new_serving_g
-                label = "1 serving"
+                n = qty_n if qty_n > 0 else 1.0
+                grams = new_serving_g if n == 1 else round(new_serving_g * n, 1)
+                label = "1 serving" if n == 1 else servings_label(n)
             else:
                 resolved = _weight_label()
                 if resolved is None:

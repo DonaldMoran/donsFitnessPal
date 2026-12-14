@@ -240,9 +240,14 @@ async def label_save(request: Request, slug: str,
                      fiber_g: str = Form(""), sugar_g: str = Form(""),
                      sodium_mg: str = Form(""),
                      log_now: int = Form(0), meal: str = Form("snack"),
-                     qty: float = Form(1), unit: str = Form("serving")):
-    """Save the reviewed label data as a custom food; optionally log it."""
+                     qty: str = Form("1"), unit: str = Form("serving")):
+    """Save the reviewed label data as a custom food; optionally log it.
+
+    When logging, unit='serving' treats qty as the number of servings
+    (fractions allowed) and scales the label's per-serving numbers.
+    """
     from .routes_log import _dashboard
+    from .helpers import servings_label
     name = name.strip()
     if not name:
         return _dashboard(request, slug, warning="Food name is required.")
@@ -274,10 +279,21 @@ async def label_save(request: Request, slug: str,
             if meal not in MEALS:
                 meal = "snack"
             try:
-                grams = (serving_grams if unit == "serving"
-                         else round(to_grams(qty, unit), 1))
+                qty_n = float(str(qty).strip())
             except ValueError:
-                grams = serving_grams
+                qty_n = 0.0
+            if unit == "serving":
+                n = qty_n if qty_n > 0 else 1.0
+                grams = (serving_grams if n == 1
+                         else round(serving_grams * n, 1))
+                label = (serving_label.strip() or f"{grams:g} g") if n == 1 \
+                    else servings_label(n)
+            else:
+                try:
+                    grams = round(to_grams(qty_n, unit), 1)
+                except ValueError:
+                    grams = serving_grams
+                label = serving_label.strip() or f"{grams:g} g"
             f = grams / serving_grams
             db.execute(
                 """INSERT INTO entries (profile_id, meal, food_id, name_snapshot,
@@ -286,6 +302,5 @@ async def label_save(request: Request, slug: str,
                 (pid, meal, food_id, name, round(grams, 1),
                  round(kcal * f, 1), round(protein_g * f, 1),
                  round(carbs_g * f, 1), round(fat_g * f, 1)))
-            label = serving_label.strip() or f"{grams:g} g"
             toast = f"Logged {name} ({label})"
     return _dashboard(request, slug, toast=toast)

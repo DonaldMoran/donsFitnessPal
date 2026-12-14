@@ -223,9 +223,17 @@ async def delete_recipe(request: Request, slug: str, rid: int):
 
 @router.post("/{slug}/recipes/{rid}/log", response_class=HTMLResponse)
 async def log_serving(request: Request, slug: str, rid: int,
-                      meal: str = Form("snack")):
+                      meal: str = Form("snack"),
+                      servings: str = Form("1")):
+    """Log a recipe, scaling per-serving nutrition by the servings count."""
     if meal not in MEALS:
         meal = "snack"
+    try:
+        n = float(str(servings).strip())
+    except ValueError:
+        n = 0.0
+    if n <= 0:
+        n = 1.0
     with get_db(config.db_path) as db:
         recipe = db.execute(
             """SELECT r.name, r.servings,
@@ -246,8 +254,9 @@ async def log_serving(request: Request, slug: str, rid: int,
                    grams, kcal, protein_g, carbs_g, fat_g)
                VALUES (?,?,?,?,?,?,?,?,?)""",
             (get_profile(db, slug)["id"], meal, rid, recipe["name"],
-             round(recipe["g"] / s, 1),
-             round(recipe["kcal"] / s, 1), round(recipe["p"] / s, 1),
-             round(recipe["c"] / s, 1), round(recipe["f"] / s, 1)))
+             round(recipe["g"] / s * n, 1),
+             round(recipe["kcal"] / s * n, 1), round(recipe["p"] / s * n, 1),
+             round(recipe["c"] / s * n, 1), round(recipe["f"] / s * n, 1)))
+    from .helpers import servings_label
     return _page(request, slug,
-                       toast=f"Logged 1 serving of {recipe['name']}")
+                 toast=f"Logged {servings_label(n)} of {recipe['name']}")

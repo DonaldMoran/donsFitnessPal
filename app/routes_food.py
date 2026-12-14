@@ -29,12 +29,20 @@ async def food_search(request: Request, slug: str, q: str = ""):
 async def quick_log(request: Request, slug: str,
                     kind: str = Form(...), food_id: int = Form(...),
                     meal: str = Form("snack"),
-                    qty: float = Form(1), unit: str = Form("serving")):
-    """Log a food picked from search. unit='serving' uses serving_grams."""
+                    qty: str = Form("1"), unit: str = Form("serving")):
+    """Log a food picked from search.
+
+    unit='serving' treats qty as the number of servings (fractions
+    allowed); weight units convert qty directly to grams.
+    """
     from .routes_log import _dashboard
-    from .helpers import MEALS
+    from .helpers import MEALS, servings_label
     if meal not in MEALS:
         meal = "snack"
+    try:
+        qty_n = float(str(qty).strip())
+    except ValueError:
+        qty_n = 0.0
     try:
         from .food_search import get_by_id
         with get_db(config.db_path) as db:
@@ -42,11 +50,14 @@ async def quick_log(request: Request, slug: str,
             if food is None:
                 return _dashboard(request, slug, warning="Food not found.")
             if unit == "serving":
-                grams = food.get("serving_grams") or 100.0
-                label = food.get("serving_label") or f"{grams:g} g"
+                per = food.get("serving_grams") or 100.0
+                n = qty_n if qty_n > 0 else 1.0
+                grams = per if n == 1 else round(per * n, 1)
+                label = ((food.get("serving_label") or f"{grams:g} g")
+                         if n == 1 else servings_label(n))
             else:
-                grams = round(to_grams(qty, unit), 1)
-                label = f"{qty:g} {unit}"
+                grams = round(to_grams(qty_n, unit), 1)
+                label = f"{qty_n:g} {unit}"
             factor = grams / 100.0
             kcal = (food["kcal_per_100g"] or 0) * factor
             protein = (food["protein_g_per_100g"] or 0) * factor

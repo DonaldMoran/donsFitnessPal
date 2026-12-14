@@ -45,7 +45,8 @@
       <select name="meal" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
         {% for m in meals %}<option value="{{ m }}" {% if m == meal %}selected{% endif %}>{{ m | capitalize }}</option>{% endfor %}
       </select>
-      <input type="number" name="qty" step="any" min="0" value="1" required
+      <input type="number" name="qty" step="any" min="0" value="1" required inputmode="decimal"
+             aria-label="Number of servings or weight"
              class="w-24 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-3 text-right">
       <select name="unit" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
         <option value="serving">serving</option>

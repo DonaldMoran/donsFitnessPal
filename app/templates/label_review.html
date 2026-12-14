@@ -60,13 +60,14 @@
     <label class="flex items-center gap-2 pt-1">
       <input type="checkbox" x-model="logNow" name="log_now" value="1"
              class="w-5 h-5 rounded accent-emerald-500">
-      <span class="text-sm">{% if meal %}Add one serving to <b class="capitalize">{{ meal }}</b>{% else %}Log one serving now ({{ meals | join(', ') }}){% endif %}</span>
+      <span class="text-sm">{% if meal %}Add to <b class="capitalize">{{ meal }}</b>{% else %}Log now ({{ meals | join(', ') }}){% endif %}</span>
     </label>
     <div x-show="logNow" x-cloak class="flex gap-2">
       <select name="meal" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm">
         {% for m in meals %}<option value="{{ m }}" {% if m == meal %}selected{% endif %}>{{ m | capitalize }}</option>{% endfor %}
       </select>
-      <input type="number" name="qty" step="any" min="0" value="1"
+      <input type="number" name="qty" step="any" min="0" value="1" inputmode="decimal"
+             aria-label="Number of servings or weight"
              class="w-20 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2 text-right text-sm">
       <select name="unit" class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 text-sm">
         <option value="serving">serving</option>

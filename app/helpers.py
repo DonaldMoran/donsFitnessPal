@@ -14,6 +14,12 @@ def get_profile(db: sqlite3.Connection, slug: str):
     return db.execute("SELECT * FROM profiles WHERE slug = ?", (slug,)).fetchone()
 
 
+def servings_label(qty: float) -> str:
+    """Pluralized serving count: '1 serving', '6 servings', '0.25 serving'."""
+    q = f"{qty:g}"
+    return f"{q} serving" if qty == 1 else f"{q} servings"
+
+
 def get_goals(db, profile_id: int) -> dict:
     row = db.execute("SELECT * FROM goals WHERE profile_id = ?",
                      (profile_id,)).fetchone()

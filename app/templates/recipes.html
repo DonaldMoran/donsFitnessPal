@@ -57,7 +57,10 @@
           <option value="{{ meal }}">{{ meal | capitalize }}</option>
           {% endfor %}
         </select>
-        <button class="bg-accent text-white rounded-lg px-4 py-2 text-sm font-semibold">Log 1 serving</button>
+        <input type="number" name="servings" step="any" min="0" value="1" inputmode="decimal"
+               aria-label="Number of servings" title="Servings"
+               class="w-16 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2 text-right text-sm">
+        <button class="bg-accent text-white rounded-lg px-4 py-2 text-sm font-semibold">Log</button>
       </form>
     </div>
     {% endfor %}

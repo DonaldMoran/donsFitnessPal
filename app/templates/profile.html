@@ -268,7 +268,7 @@
              get grams() {
                if (!this.sel) return 0;
                if (this.unit === 'serving') {
-                 return Math.round(this.sel.serving_grams || 100);
+                 return Math.round((this.sel.serving_grams || 100) * (+this.qty || 1));
                }
                const factor = { g: 1, kg: 1000, oz: 28.3495, lb: 453.592 }[this.unit] || 1;
                return Math.round((+this.qty || 0) * factor);
@@ -389,21 +389,23 @@
         </div>
 
         {# -- quantity + log -- #}
-        <div x-show="sel || mode === 'new'" class="flex gap-2 items-center">
-          <input type="number" name="qty" x-model="qty" step="any" min="0" inputmode="decimal"
-                 x-show="unit !== 'serving'"
-                 class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
-          <span x-show="unit === 'serving'"
-                class="flex-1 text-sm text-gray-500 dark:text-gray-400 px-1 truncate"
-                x-text="sel && sel.serving_label ? sel.serving_label : '1 serving'"></span>
-          <select name="unit" x-model="unit"
-                  class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
-            <option value="g">g</option>
-            <option value="oz">oz</option>
-            <option value="lb">lb</option>
-            <option value="serving">serving</option>
-          </select>
-          <button class="bg-accent text-white rounded-lg px-5 min-h-[44px] font-semibold">Log</button>
+        <div x-show="sel || mode === 'new'" class="space-y-1">
+          <div class="flex gap-2 items-center">
+            <input type="number" name="qty" x-model="qty" step="any" min="0" inputmode="decimal"
+                   :placeholder="unit === 'serving' ? 'Servings' : 'Qty'"
+                   class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+            <select name="unit" x-model="unit" @change="if (unit === 'serving') qty = 1"
+                    class="rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
+              <option value="g">g</option>
+              <option value="oz">oz</option>
+              <option value="lb">lb</option>
+              <option value="serving">serving</option>
+            </select>
+            <button class="bg-accent text-white rounded-lg px-5 min-h-[44px] font-semibold">Log</button>
+          </div>
+          <p x-show="unit === 'serving'"
+             class="text-xs text-gray-500 dark:text-gray-400 px-1 truncate"
+             x-text="sel && sel.serving_label ? 'Per serving: ' + sel.serving_label : 'Number of servings (fractions OK)'"></p>
         </div>
 
         {# -- mode toggle -- #}
