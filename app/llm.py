@@ -1,7 +1,8 @@
 """Minimal OpenAI-compatible chat client (Basalt / Ollama / LM Studio).
 
-The LLM is used ONLY for parsing natural language and reading label photos.
-Nutrition numbers always come from local databases — never from the model.
+The LLM is used for parsing natural language, reading label photos, and the
+coach chat. Nutrition numbers always come from local databases — never from
+the model.
 """
 from __future__ import annotations
 
@@ -15,8 +16,14 @@ from .config import LLMConfig
 TIMEOUT = 120.0
 
 
-async def chat(cfg: LLMConfig, messages: list[dict], json_mode: bool = False) -> str:
-    """Single chat completion. Raises RuntimeError on failure.
+async def chat_message(cfg: LLMConfig, messages: list[dict],
+                       tools: list[dict] | None = None,
+                       temperature: float = 0.1,
+                       json_mode: bool = False) -> dict:
+    """Single chat completion; returns the raw assistant message dict.
+
+    The dict has at least "content" (str or None) and, when the model
+    called a tool, "tool_calls". Raises RuntimeError on failure.
 
     Async so a slow LLM call never blocks the event loop (the rest of the
     app keeps serving while we wait).
@@ -25,7 +32,9 @@ async def chat(cfg: LLMConfig, messages: list[dict], json_mode: bool = False) ->
     if cfg.api_key:
         headers["Authorization"] = f"Bearer {cfg.api_key}"
     payload: dict = {"model": cfg.model, "messages": messages,
-                     "temperature": 0.1, "stream": False}
+                     "temperature": temperature, "stream": False}
+    if tools:
+        payload["tools"] = tools
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     url = cfg.base_url.rstrip("/") + "/chat/completions"
@@ -37,7 +46,15 @@ async def chat(cfg: LLMConfig, messages: list[dict], json_mode: bool = False) ->
         raise RuntimeError(f"LLM timed out after {TIMEOUT:.0f}s: {exc}") from exc
     except httpx.HTTPError as exc:
         raise RuntimeError(f"LLM server unreachable ({cfg.base_url}): {exc}") from exc
-    return resp.json()["choices"][0]["message"]["content"] or ""
+    return resp.json()["choices"][0]["message"]
+
+
+async def chat(cfg: LLMConfig, messages: list[dict], json_mode: bool = False,
+               temperature: float = 0.1) -> str:
+    """Single chat completion, text only. Raises RuntimeError on failure."""
+    msg = await chat_message(cfg, messages, temperature=temperature,
+                             json_mode=json_mode)
+    return msg.get("content") or ""
 
 
 async def chat_vision(cfg: LLMConfig, prompt: str, image_b64: str,

@@ -156,3 +156,16 @@ CREATE TABLE IF NOT EXISTS usda_foods (
     serving_label TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_usda_desc ON usda_foods(description);
+
+-- Phase 4: coach chat history. Soft delete (deleted_at) so "clear chat"
+-- can be undone; history is kept per profile until the user clears it.
+CREATE TABLE IF NOT EXISTS coach_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,                   -- 'user' | 'assistant'
+    content TEXT NOT NULL,
+    searched INTEGER NOT NULL DEFAULT 0,  -- 1 when the reply used web search
+    logged_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_coach_msgs ON coach_messages(profile_id, deleted_at);

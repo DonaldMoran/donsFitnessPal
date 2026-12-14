@@ -1,0 +1,35 @@
+{# ---- Coach thread: swapped into #coach-thread on every send.
+     Rendered standalone by POST /p/{slug}/coach/send and included by
+     coach.html. Expects `messages` (list of dicts) and optional `error`. ---- #}
+{% if not messages %}
+<div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-2">
+  <div class="flex items-center gap-2">
+    <i data-lucide="message-circle-heart" class="w-5 h-5 text-accent"></i>
+    <h2 class="font-semibold">Your coach</h2>
+  </div>
+  <p class="text-sm text-gray-500 dark:text-gray-400">
+    Ask anything about food, training, or how your day is going. I can see
+    your goals and what you've logged today — tap a suggestion below to start.
+  </p>
+</div>
+{% endif %}
+
+{% for m in messages %}
+<div class="flex {{ 'justify-end' if m.role == 'user' else 'justify-start' }}">
+  <div class="max-w-[85%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap break-words
+              {{ 'bg-accent text-white rounded-br-sm' if m.role == 'user'
+                 else 'bg-white dark:bg-gray-800 shadow-sm rounded-bl-sm' }}">
+{{ m.content }}
+{% if m.role == 'assistant' and m.searched %}
+    <span class="inline-flex items-center gap-1 mt-1.5 text-xs opacity-60">
+      <i data-lucide="globe" class="w-3 h-3"></i>searched the web</span>
+{% endif %}
+  </div>
+</div>
+{% endfor %}
+
+{% if error %}
+<div class="bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 rounded-xl p-3 text-sm text-amber-800 dark:text-amber-200">
+  {{ error }}
+</div>
+{% endif %}

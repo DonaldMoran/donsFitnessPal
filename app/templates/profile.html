@@ -2,6 +2,7 @@
 {% block title %}{{ profile.name }} — donsFitnessPal{% endblock %}
 {% block header %}
 <nav class="flex items-center gap-4 text-sm">
+  <a href="/p/{{ slug }}/coach" class="flex items-center gap-1 text-accent font-semibold hover:underline"><i data-lucide="message-circle-heart" class="w-4 h-4"></i>Coach</a>
   <a href="/p/{{ slug }}/ai" class="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:underline"><i data-lucide="sparkles" class="w-4 h-4"></i>AI entry</a>
   <a href="/p/{{ slug }}/scan" class="text-gray-500 dark:text-gray-400 hover:underline">Scan</a>
   <a href="/p/{{ slug }}/progress" class="text-gray-500 dark:text-gray-400 hover:underline">Trends</a>
@@ -10,12 +11,32 @@
 </nav>
 {% endblock %}
 {% block content %}
+<style>
+  /* Review-day button: swap label while the coach request is in flight. */
+  .review-btn .review-idle { display: flex; }
+  .review-btn .review-busy { display: none; }
+  .review-btn.htmx-request .review-idle { display: none; }
+  .review-btn.htmx-request .review-busy { display: flex; }
+</style>
 <div id="dashboard" class="space-y-6">
 
   {% if warning %}
   <div class="bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 rounded-xl p-4 text-amber-800 dark:text-amber-200">
     {{ warning }}
   </div>
+  {% endif %}
+
+  {# ---- Coach review card (ephemeral: any dashboard refresh clears it) ---- #}
+  {% if review %}
+  <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-2 border-l-4 border-accent">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="flex items-center gap-1.5 font-semibold text-gray-500 dark:text-gray-400 text-sm uppercase tracking-wide">
+        <i data-lucide="message-circle-heart" class="w-4 h-4 text-accent"></i>Coach review</h2>
+      <a href="/p/{{ slug }}/coach"
+         class="shrink-0 flex items-center gap-1 text-sm font-semibold text-accent hover:underline min-h-[44px]">Open chat<i data-lucide="chevron-right" class="w-4 h-4"></i></a>
+    </div>
+    <p class="text-sm whitespace-pre-wrap">{{ review }}</p>
+  </section>
   {% endif %}
 
   {# ---- Dismissable install hint (once per browser) ---- #}
@@ -36,9 +57,17 @@
                     dayDays: 3, dayWeekdays: false }">
     <div class="flex items-center justify-between">
       <h2 class="font-semibold text-gray-500 dark:text-gray-400 text-sm uppercase tracking-wide">Today</h2>
-      <button @click="dayCopyOpen = true"
-              class="flex items-center gap-1.5 text-sm font-semibold text-gray-400 hover:text-accent min-h-[44px] px-2">
-        <i data-lucide="copy" class="w-4 h-4 pointer-events-none"></i>Copy whole day</button>
+      <div class="flex items-center">
+        <button type="button" hx-post="/p/{{ slug }}/coach/review"
+                hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard"
+                class="review-btn flex items-center gap-1.5 text-sm font-semibold text-gray-400 hover:text-accent min-h-[44px] px-2">
+          <span class="review-idle items-center gap-1.5"><i data-lucide="message-circle-heart" class="w-4 h-4 pointer-events-none"></i>Review day</span>
+          <span class="review-busy animate-pulse">Reviewing…</span>
+        </button>
+        <button @click="dayCopyOpen = true"
+                class="flex items-center gap-1.5 text-sm font-semibold text-gray-400 hover:text-accent min-h-[44px] px-2">
+          <i data-lucide="copy" class="w-4 h-4 pointer-events-none"></i>Copy whole day</button>
+      </div>
     </div>
 
     {# ---- Whole-day copy sheet ---- #}

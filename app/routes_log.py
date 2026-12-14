@@ -23,7 +23,7 @@ config: AppConfig = None
 def _dashboard(request: Request, slug: str, toast: str = "",
                warning: str = "", undo_id: int | None = None,
                undo_ids: list[int] | None = None, undo_target: str = "",
-               status_code: int = 200):
+               review: str = "", status_code: int = 200):
     from .routes_pages import _dashboard_ctx
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
@@ -36,6 +36,7 @@ def _dashboard(request: Request, slug: str, toast: str = "",
         ctx["undo_id"] = undo_id
         ctx["undo_ids"] = undo_ids
         ctx["undo_target"] = undo_target or slug
+        ctx["review"] = review
     return templates.TemplateResponse(request, "profile.html", ctx,
                                       status_code=status_code)
 

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Coach — {{ profile.name }} — donsFitnessPal{% endblock %}
+{% block header %}
+<nav class="flex items-center gap-4 text-sm">
+  <a href="/p/{{ slug }}" class="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:underline"><i data-lucide="chevron-left" class="w-4 h-4"></i>Dashboard</a>
+</nav>
+{% endblock %}
+{% block content %}
+<style>
+  /* "Thinking" row appears while the send form's request is in flight. */
+  .coach-thinking { display: none; }
+  #coach-form.htmx-request .coach-thinking { display: flex; }
+  #coach-form.htmx-request button[type="submit"] { opacity: .5; }
+  .coach-chip.htmx-request { opacity: .5; }
+</style>
+
+<div id="coach-content" class="space-y-4">
+
+  {# ---- Clear chat: two taps, then an undo toast ---- #}
+  {% if messages %}
+  <div class="flex justify-end" x-data="{ armed: false }">
+    <button type="button" @click="armed = true" x-show="!armed"
+            class="min-h-[44px] px-3 text-sm text-gray-400 hover:text-red-500">Clear chat</button>
+    <div x-show="armed" class="flex items-center gap-1">
+      <span class="text-sm text-gray-400 px-2">Clear this chat?</span>
+      <button type="button" @click="armed = false"
+              class="min-h-[44px] px-3 text-sm text-gray-500 dark:text-gray-400 hover:underline">Keep</button>
+      <form hx-post="/p/{{ slug }}/coach/clear"
+            hx-target="#coach-content" hx-swap="outerHTML" hx-select="#coach-content">
+        <button type="submit"
+                class="min-h-[44px] px-3 text-sm font-semibold text-red-500 hover:underline">Yes, clear</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ---- Message thread (swapped on every send) ---- #}
+  <div id="coach-thread" class="space-y-3">
+    {% include "_coach_thread.html" %}
+  </div>
+
+  {# ---- Suggestion chips ---- #}
+  <div class="flex gap-2 overflow-x-auto pb-1">
+    <button type="button" class="coach-chip shrink-0 rounded-full border border-gray-200 dark:border-gray-700 px-4 min-h-[44px] text-sm text-gray-500 dark:text-gray-400 hover:border-accent hover:text-accent"
+            hx-post="/p/{{ slug }}/coach/send" hx-vals='{"text": "Review my day"}'
+            hx-target="#coach-thread" hx-swap="innerHTML">Review my day</button>
+    <button type="button" class="coach-chip shrink-0 rounded-full border border-gray-200 dark:border-gray-700 px-4 min-h-[44px] text-sm text-gray-500 dark:text-gray-400 hover:border-accent hover:text-accent"
+            hx-post="/p/{{ slug }}/coach/send" hx-vals='{"text": "What should I eat tonight?"}'
+            hx-target="#coach-thread" hx-swap="innerHTML">What should I eat tonight?</button>
+    <button type="button" class="coach-chip shrink-0 rounded-full border border-gray-200 dark:border-gray-700 px-4 min-h-[44px] text-sm text-gray-500 dark:text-gray-400 hover:border-accent hover:text-accent"
+            hx-post="/p/{{ slug }}/coach/send" hx-vals='{"text": "How can I hit my protein goal today?"}'
+            hx-target="#coach-thread" hx-swap="innerHTML">Hit my protein goal</button>
+  </div>
+
+  {# ---- Composer (sticky; thinking row lives inside so it stays visible) ---- #}
+  <form id="coach-form" hx-post="/p/{{ slug }}/coach/send"
+        hx-target="#coach-thread" hx-swap="innerHTML"
+        class="sticky bottom-0 bg-gray-50 dark:bg-gray-900 pt-2">
+    <div class="coach-thinking items-center gap-2 text-sm text-gray-400 pb-1.5">
+      <span class="animate-pulse">Coach is thinking…</span>
+    </div>
+    <div class="flex items-center gap-2 pb-3">
+      <input type="text" name="text" id="coach-input" autocomplete="off"
+             placeholder="Ask your coach…"
+             class="flex-1 min-h-[48px] rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-4 text-base focus:outline-none focus:border-accent">
+      <button type="submit" aria-label="Send"
+              class="min-h-[48px] min-w-[48px] rounded-xl bg-accent text-white flex items-center justify-center hover:opacity-90">
+        <i data-lucide="send-horizontal" class="w-5 h-5 pointer-events-none"></i>
+      </button>
+    </div>
+  </form>
+
+  {# ---- Toast (clear / undo confirmations) ---- #}
+  {% if toast %}
+  <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 6000)"
+       x-show="show" x-transition
+       class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 rounded-full shadow-lg px-5 py-3 flex items-center gap-4 z-50">
+    <span>{{ toast }}</span>
+    {% if undo_max_id %}
+    <form hx-post="/p/{{ slug }}/coach/undo-clear"
+          hx-target="#coach-content" hx-swap="outerHTML" hx-select="#coach-content">
+      <input type="hidden" name="max_id" value="{{ undo_max_id }}">
+      <button type="submit"
+              class="font-semibold text-emerald-400 dark:text-emerald-600">Undo</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Chip buttons and the composer both swap into #coach-thread; after any
+  // swap, clear the input and scroll to the newest message. Lives outside
+  // #coach-content so it registers exactly once (clear/undo swaps don't
+  // re-execute it).
+  (function () {
+    document.body.addEventListener('htmx:afterSwap', function (evt) {
+      var id = evt.detail && evt.detail.target && evt.detail.target.id;
+      if (id !== 'coach-thread' && id !== 'coach-content') return;
+      var input = document.getElementById('coach-input');
+      if (input && id === 'coach-thread') input.value = '';
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    });
+  })();
+</script>
+{% endblock %}
