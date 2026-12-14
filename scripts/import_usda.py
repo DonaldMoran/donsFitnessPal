@@ -139,12 +139,25 @@ def _import_core(db: sqlite3.Connection, zip_path: Path, data_type: str) -> int:
                 nut.get(N_FAT), nut.get(N_FIBER), nut.get(N_SUGAR),
                 nut.get(N_SODIUM), None, None,
             ))
+    # Upsert: refresh nutrients but keep serving_grams / serving_label —
+    # those are seeded by scripts/seed_serving_sizes.py and must survive
+    # dataset re-imports (INSERT OR REPLACE would wipe them back to NULL).
     db.executemany(
-        """INSERT OR REPLACE INTO usda_foods
+        """INSERT INTO usda_foods
            (fdc_id, data_type, description, kcal_per_100g, protein_g_per_100g,
             carbs_g_per_100g, fat_g_per_100g, fiber_g_per_100g, sugar_g_per_100g,
             sodium_mg_per_100g, serving_grams, serving_label)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""", rows)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(fdc_id) DO UPDATE SET
+             data_type = excluded.data_type,
+             description = excluded.description,
+             kcal_per_100g = excluded.kcal_per_100g,
+             protein_g_per_100g = excluded.protein_g_per_100g,
+             carbs_g_per_100g = excluded.carbs_g_per_100g,
+             fat_g_per_100g = excluded.fat_g_per_100g,
+             fiber_g_per_100g = excluded.fiber_g_per_100g,
+             sugar_g_per_100g = excluded.sugar_g_per_100g,
+             sodium_mg_per_100g = excluded.sodium_mg_per_100g""", rows)
     return len(rows)
 
 

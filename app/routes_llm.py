@@ -37,6 +37,16 @@ Rules:
 - meal: use the meal the user mentions if any, otherwise the default meal given.
 - Never invent nutrition numbers."""
 
+MATCH_PROMPT = """You pick the best food-database match for a calorie tracker.
+
+Each item shows a food query and numbered candidate foods from a nutrition database. Pick the one candidate that best represents what the user meant by the query:
+- Prefer the plainest, most generic version of the food: "egg" means "Egg, whole, raw", not "Egg, creamed" or "Egg, deviled".
+- If the query names a specific preparation or variety ("scrambled eggs", "rye bread"), pick the candidate matching that.
+- If two candidates have the same name, prefer the one that shows a serving size.
+- Never pick a candidate that is a completely different food.
+
+Return ONLY JSON, no prose: {"picks": [{"item": <item number>, "pick": <candidate number>}]}, with one entry per item."""
+
 
 async def _parse_with_llm(text: str, meal: str) -> dict:
     raw = await chat(config.llm, [
@@ -60,16 +70,67 @@ _VOLUME_TO_GRAMS = {"cup": 240.0, "ml": 1.0, "tbsp": 15.0, "tsp": 5.0}
 def _default_grams(qty: float, unit: str, food: dict | None) -> float:
     """Best-effort default grams for an item before user edits."""
     if unit in ("serving", "piece", "slice"):
-        # Counted units: prefer the matched food's own serving size.
-        if food and food.get("serving_grams"):
-            return round(float(food["serving_grams"]), 1)
-        return 100.0
+        # Counted units: the matched food's own serving size, scaled by how
+        # many were asked for — "2 eggs" must not log as a single egg.
+        per = float(food["serving_grams"]) if food and food.get("serving_grams") else 100.0
+        return round(qty * per, 1)
     if unit in _VOLUME_TO_GRAMS:
         return round(qty * _VOLUME_TO_GRAMS[unit], 1)
     try:
         return round(to_grams(qty, unit), 1)
     except ValueError:
         return 100.0
+
+
+async def _rerank_matches(items: list[dict]) -> None:
+    """Let the LLM choose the best USDA candidate for each item, in place.
+
+    The SQL ranking can't tell a plain "egg" from prepared variants
+    ("Egg, creamed" sorts above "Egg, whole, raw"), so one extra LLM call
+    reorders the USDA candidates within each item. The user's own foods
+    (custom/recipe/branded) keep their positions. Any failure keeps the
+    database order — match choice must never break food entry.
+    """
+    todo = []  # (item, usda candidates) for items with a real choice
+    for it in items:
+        pool = ([it["match"]] if it["match"] else []) + it["alts"]
+        usda = [m for m in pool if m["kind"] == "usda"]
+        if len(usda) >= 2:
+            todo.append((it, usda))
+    if not todo:
+        return
+    blocks = []
+    for n, (it, usda) in enumerate(todo, 1):
+        # Serving labels disambiguate same-named rows across datasets
+        # ("Bread, rye" exists with and without portion data).
+        cands = "\n".join(
+            f"  {i}. {m['name']}"
+            + (f" ({m['serving_label']})" if m.get("serving_label") else "")
+            for i, m in enumerate(usda, 1))
+        blocks.append(f'Item {n}: "{it["query"]}"\n{cands}')
+    try:
+        raw = await chat(config.llm, [
+            {"role": "system", "content": MATCH_PROMPT},
+            {"role": "user", "content": "\n\n".join(blocks)},
+        ], json_mode=True)
+        picks = {int(p["item"]): int(p["pick"])
+                 for p in extract_json(raw)["picks"]}
+    except (RuntimeError, ValueError, KeyError, TypeError, AttributeError):
+        return  # LLM unavailable or odd output — keep database order
+    for n, (it, usda) in enumerate(todo, 1):
+        pick = picks.get(n)
+        if pick is None or not 1 <= pick <= len(usda):
+            continue
+        chosen = usda[pick - 1]
+        # Replace the USDA slots in the pool with the chosen one first,
+        # leaving custom/recipe/branded entries exactly where they were.
+        pool = ([it["match"]] if it["match"] else []) + it["alts"]
+        slots = [j for j, m in enumerate(pool) if m["kind"] == "usda"]
+        new_usda = [chosen] + [m for m in usda if m is not chosen]
+        for slot, m in zip(slots, new_usda):
+            pool[slot] = m
+        it["match"] = pool[0]
+        it["alts"] = pool[1:5]
 
 
 @router.get("/{slug}/ai", response_class=HTMLResponse)
@@ -121,14 +182,12 @@ async def ai_parse(request: Request, slug: str,
                             "piece", "slice", "serving"):
                 unit = "serving"
             matches = search(db, query, limit=5)
-            best = matches[0] if matches else None
             items.append({
                 "query": query,
                 "qty": qty,
                 "unit": unit,
                 "meal": data.get("meal") if data.get("meal") in MEALS else (meal or "snack"),
-                "grams": _default_grams(qty, unit, best),
-                "match": best,
+                "match": matches[0] if matches else None,
                 "alts": matches[1:5],
             })
     if not items:
@@ -137,6 +196,9 @@ async def ai_parse(request: Request, slug: str,
             "default_meal": meal,
             "error": "No foods found in that description — try naming them."},
             status_code=422)
+    await _rerank_matches(items)
+    for it in items:
+        it["grams"] = _default_grams(it["qty"], it["unit"], it["match"])
     return templates.TemplateResponse(request, "ai_confirm.html", {
         "profile": {"name": slug}, "slug": slug, "text": text,
         "items_json": json.dumps(items), "default_meal": meal or "snack"})

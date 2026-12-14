@@ -30,14 +30,31 @@ const SLUG = "{{ slug }}";
 const ITEMS = {{ items_json | safe }};
 window.__items = ITEMS;
 
+// Units the LLM parses as counts ("2 eggs", "3 slices") — grams follow the
+// food's own serving size times how many, and the count stays editable.
+const COUNT_UNITS = ["serving", "piece", "slice"];
+
 function aiItem(item) {
   return {
     item,
     sel: item.match,
     grams: item.grams,
+    count: item.qty && item.qty > 0 ? item.qty : 1,
     meal: item.meal,
     q: "",
     searchResults: [],
+    get isCountUnit() { return COUNT_UNITS.includes(this.item.unit); },
+    get perServing() { return (this.sel && this.sel.serving_grams) || 100; },
+    get showCount() { return this.isCountUnit && !!this.sel; },
+    get servingHint() {
+      if (this.sel && this.sel.serving_label)
+        return this.sel.serving_label + " = " + Math.round(this.perServing) + " g";
+      return "Number of servings (fractions OK)";
+    },
+    syncGrams() {
+      const n = +this.count || 0;
+      this.grams = Math.round(n * this.perServing * 10) / 10;
+    },
     get allAlts() {
       if (!this.sel) return this.item.alts;
       const others = this.item.alts.filter(a => !(a.kind === this.sel.kind && a.id === this.sel.id));
@@ -45,7 +62,9 @@ function aiItem(item) {
     },
     pick(alt) {
       this.sel = alt;
-      this.grams = alt.serving_grams ? Math.round(alt.serving_grams) : this.grams;
+      // Counted units: keep how many, re-scale to the new food's serving.
+      // Weight/volume amounts stay as entered — only the food changed.
+      if (COUNT_UNITS.includes(this.item.unit)) this.syncGrams();
     },
     async doSearch() {
       if (this.q.trim().length < 2) return;
@@ -86,6 +105,12 @@ ITEMS.forEach((item, idx) => {
           </template>
         </select>
       </div>
+    </div>
+    <div x-show="showCount" class="flex items-center gap-2">
+      <span class="text-sm text-gray-500 dark:text-gray-400 shrink-0">How many:</span>
+      <input type="number" x-model.number="count" @input="syncGrams()" min="0" step="any" inputmode="decimal"
+             class="w-20 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-2 text-right">
+      <span class="text-xs text-gray-500 dark:text-gray-400 truncate" x-text="servingHint"></span>
     </div>
     <div class="flex flex-wrap gap-2" x-show="allAlts.length">
       <template x-for="alt in allAlts" :key="alt.kind + '-' + alt.id">
