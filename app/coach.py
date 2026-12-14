@@ -6,6 +6,8 @@ numbers that come from the local database.
 """
 from __future__ import annotations
 
+import base64
+import html as html_mod
 import json
 import re
 from datetime import datetime
@@ -62,7 +64,9 @@ WEB_SEARCH_TOOL = {
             "properties": {
                 "query": {
                     "type": "string",
-                    "description": "What to search for.",
+                    "description": "What to search for. Prefer concise "
+                                   "keyword phrases (e.g. \"high-protein "
+                                   "snacks\") over conversational questions.",
                 },
             },
             "required": ["query"],
@@ -80,7 +84,8 @@ _TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _clean(text: str) -> str:
-    return re.sub(r"\s+", " ", _TAG_RE.sub("", text)).strip()
+    return re.sub(r"\s+", " ", html_mod.unescape(
+        _TAG_RE.sub("", text))).strip()
 
 
 def _ddg_url(href: str) -> str:
@@ -95,7 +100,7 @@ def _ddg_url(href: str) -> str:
     return href
 
 
-async def ddg_search(query: str) -> str:
+async def _ddg_search(query: str) -> str:
     """Scrape the DuckDuckGo HTML endpoint; format top results for the LLM.
 
     Raises on any failure — callers degrade gracefully.
@@ -124,6 +129,71 @@ async def ddg_search(query: str) -> str:
     if not lines:
         raise ValueError(f"no results parsed for {query!r}")
     return f'Web search results for "{query}":\n' + "\n".join(lines)
+
+
+_BING_ALGO_RE = re.compile(r'<li class="b_algo"[^>]*>(.*?)</li>', re.S)
+_BING_LINK_RE = re.compile(
+    r'<h2[^>]*><a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', re.S)
+_BING_SNIPPET_RE = re.compile(
+    r'<div class="b_caption"[^>]*>\s*<p[^>]*>(.*?)</p>', re.S)
+
+
+def _bing_url(href: str) -> str:
+    """Unwrap Bing's ck/a redirect links to the real URL."""
+    href = html_mod.unescape(href)
+    parsed = urlparse(href)
+    if parsed.netloc.endswith("bing.com") and parsed.path.startswith("/ck/"):
+        target = parse_qs(parsed.query).get("u", [""])[0]
+        if target.startswith("a1"):
+            target = target[2:]
+        if target:
+            try:
+                return base64.b64decode(
+                    target + "=" * (-len(target) % 4)).decode()
+            except (ValueError, UnicodeDecodeError):
+                pass
+    return href
+
+
+async def _bing_search(query: str) -> str:
+    """Scrape Bing results; fallback when DuckDuckGo is bot-challenged."""
+    async with httpx.AsyncClient(timeout=20.0,
+                                 headers={"User-Agent": _UA,
+                                          "Accept-Language": "en-US,en;q=0.9"},
+                                 follow_redirects=True) as client:
+        resp = await client.get("https://www.bing.com/search",
+                                params={"q": query})
+        resp.raise_for_status()
+    lines = []
+    for m in _BING_ALGO_RE.finditer(resp.text):
+        if len(lines) >= 5:
+            break
+        link = _BING_LINK_RE.search(m.group(1))
+        if not link:
+            continue
+        url = _bing_url(link.group(1))
+        title = _clean(link.group(2))
+        if not title or not url.startswith("http"):
+            continue
+        snip = _BING_SNIPPET_RE.search(m.group(1))
+        entry = f"{len(lines) + 1}. {title} — {url}"
+        if snip:
+            entry += f"\n   {_clean(snip.group(1))[:300]}"
+        lines.append(entry)
+    if not lines:
+        raise ValueError(f"no results parsed for {query!r}")
+    return f'Web search results for "{query}":\n' + "\n".join(lines)
+
+
+async def web_search(query: str) -> str:
+    """Search the web (DuckDuckGo, falling back to Bing); format top results.
+
+    Raises on any failure — callers degrade gracefully.
+    """
+    try:
+        return await _ddg_search(query)
+    except (httpx.HTTPError, ValueError):
+        return await _bing_search(query)
 
 
 def build_digest(db, profile_id: int, today: str | None = None) -> str:
@@ -245,7 +315,7 @@ async def coach_reply(cfg, history: list[dict], digest: str = "",
                     query = ""
                 if query:
                     try:
-                        result = await ddg_search(query)
+                        result = await web_search(query)
                         searched = True
                     except (httpx.HTTPError, ValueError):
                         result = ("Web search is unavailable right now — "
