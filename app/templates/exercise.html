@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Exercise — {{ profile.name }}{% endblock %}
 {% block header %}
-<a href="/p/{{ slug }}" class="text-sm text-gray-500 dark:text-gray-400 hover:underline">← Back</a>
+<a href="/p/{{ slug }}{% if not is_today %}?date={{ date }}{% endif %}" class="text-sm text-gray-500 dark:text-gray-400 hover:underline">← Back</a>
 {% endblock %}
 {% block content %}
 <div id="exercise-page" class="space-y-6">
@@ -15,7 +15,7 @@
 
   {# ---- Today's summary ---- #}
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5">
-    <p class="text-sm text-gray-500 dark:text-gray-400">Burned today</p>
+    <p class="text-sm text-gray-500 dark:text-gray-400">{% if is_today %}Burned today{% else %}Burned on {{ date }}{% endif %}</p>
     <p class="text-4xl font-bold">{{ exercise_kcal }}
       <span class="text-lg font-normal text-gray-400">Calories</span></p>
     {% if exercises %}
@@ -28,6 +28,7 @@
             {{ e.minutes | round(0) | int }} min · <b>{{ e.kcal | round | int }}</b> Cal</p>
         </div>
         <button hx-post="/p/{{ slug }}/exercise/{{ e.id }}/delete"
+                hx-vals='{"date": "{{ date }}"}'
                 hx-target="#exercise-page" hx-swap="outerHTML" hx-select="#exercise-page"
                 class="shrink-0 w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 text-lg leading-none"
                 title="Remove">&times;</button>
@@ -60,6 +61,7 @@
     <h2 class="font-semibold">＋ Add exercise</h2>
     <form hx-post="/p/{{ slug }}/exercise" hx-target="#exercise-page" hx-swap="outerHTML" hx-select="#exercise-page"
           class="space-y-3">
+      <input type="hidden" name="date" value="{{ date }}">
       <div>
         <label class="block text-sm text-gray-500 dark:text-gray-400 mb-1">Exercise</label>
         <input type="text" name="name" x-model="name" @input="syncKcal()" list="met-list" required

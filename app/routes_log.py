@@ -20,17 +20,32 @@ templates = None
 config: AppConfig = None
 
 
+def _stamp(view_date: str) -> str:
+    """now_local() with the date swapped for the viewed day (time kept)."""
+    now = now_local()
+    if view_date == now[:10]:
+        return now
+    return f"{view_date} {now[11:]}"
+
+
+def _resolve_date(raw: str) -> str:
+    """Validated viewed date, or today's date when blank/garbage."""
+    from .routes_pages import parse_view_date
+    return parse_view_date(raw) or now_local()[:10]
+
+
 def _dashboard(request: Request, slug: str, toast: str = "",
                warning: str = "", undo_id: int | None = None,
                undo_ids: list[int] | None = None, undo_target: str = "",
-               review: str = "", status_code: int = 200):
+               review: str = "", status_code: int = 200,
+               date: str = ""):
     from .routes_pages import _dashboard_ctx
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
         if profile is None:
             return templates.TemplateResponse(
                 request, "index.html", {"profiles": []}, status_code=404)
-        ctx = _dashboard_ctx(db, profile, slug)
+        ctx = _dashboard_ctx(db, profile, slug, date=date)
         ctx["toast"] = toast
         ctx["warning"] = warning
         ctx["undo_id"] = undo_id
@@ -56,16 +71,19 @@ async def add_entry(request: Request, slug: str,
                     new_carbs: str = Form(""),
                     new_fat: str = Form(""),
                     new_serving_g: str = Form(""),
-                    confirm: int = Form(0)):
+                    confirm: int = Form(0),
+                    date: str = Form("")):
     """Log a food, or an ad-hoc new food.
 
     kind selects where food_id lives: 'usda' -> usda_foods (fdc_id),
     anything else -> the profile's foods table. unit='serving' treats qty
     as the number of servings (fractions allowed) and scales the food's
-    own serving size accordingly.
+    own serving size accordingly. date stamps the entry onto the day the
+    user is viewing (blank -> today).
     """
     if meal not in MEALS:
         meal = "snack"
+    view_date = _resolve_date(date)
 
     def _num(raw) -> float:
         """Lenient parse: blank/garbage optional numeric inputs -> 0."""
@@ -90,7 +108,7 @@ async def add_entry(request: Request, slug: str,
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
         if profile is None:
-            return _dashboard(request, slug, status_code=404)
+            return _dashboard(request, slug, status_code=404, date=date)
         pid = profile["id"]
 
         food_id_col, usda_fdc_id, recipe_id = food_id, None, None
@@ -99,7 +117,8 @@ async def add_entry(request: Request, slug: str,
             from .food_search import get_by_id
             food = get_by_id(db, kind, food_id)
             if food is None:
-                return _dashboard(request, slug, warning="Food not found.")
+                return _dashboard(request, slug, warning="Food not found.",
+                                  date=date)
             if unit == "serving":
                 # qty is the number of servings (fractions allowed); 0/blank
                 # falls back to a single serving.
@@ -112,7 +131,7 @@ async def add_entry(request: Request, slug: str,
                 resolved = _weight_label()
                 if resolved is None:
                     return _dashboard(
-                        request, slug,
+                        request, slug, date=date,
                         warning=(f"Unknown unit '{unit}'."
                                  if unit not in ("g", "oz", "lb", "kg")
                                  else "Quantity must be positive."))
@@ -139,13 +158,14 @@ async def add_entry(request: Request, slug: str,
             new_fat = _num(new_fat)
             new_serving_g = _num(new_serving_g)
             if not new_name.strip():
-                return _dashboard(request, slug,
+                return _dashboard(request, slug, date=date,
                                   warning="Pick a food or give the new one a name.")
             if new_serving_g <= 0 and new_kcal <= 0:
-                return _dashboard(request, slug, warning="Add calories for the new food.")
+                return _dashboard(request, slug, date=date,
+                                  warning="Add calories for the new food.")
             if unit == "serving":
                 if new_serving_g <= 0:
-                    return _dashboard(request, slug,
+                    return _dashboard(request, slug, date=date,
                                       warning="Add a serving size (g) for the new food.")
                 n = qty_n if qty_n > 0 else 1.0
                 grams = new_serving_g if n == 1 else round(new_serving_g * n, 1)
@@ -154,7 +174,7 @@ async def add_entry(request: Request, slug: str,
                 resolved = _weight_label()
                 if resolved is None:
                     return _dashboard(
-                        request, slug,
+                        request, slug, date=date,
                         warning=(f"Unknown unit '{unit}'."
                                  if unit not in ("g", "oz", "lb", "kg")
                                  else "Quantity must be positive."))
@@ -184,7 +204,8 @@ async def add_entry(request: Request, slug: str,
                 qty=qty or "", unit=unit,
                 new_name=new_name, new_kcal=new_kcal, new_protein=new_protein,
                 new_carbs=new_carbs, new_fat=new_fat,
-                new_serving_g=new_serving_g, kcal=kcal, grams=grams, name=name)
+                new_serving_g=new_serving_g, kcal=kcal, grams=grams, name=name,
+                date=view_date)
 
         db.execute(
             """INSERT INTO entries (profile_id, meal, food_id, usda_fdc_id,
@@ -193,8 +214,12 @@ async def add_entry(request: Request, slug: str,
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
             (pid, meal, food_id_col, usda_fdc_id, recipe_id, name, grams,
              round(kcal, 1), round(protein, 1), round(carbs, 1),
-             round(fat, 1), now_local()))
-    return _dashboard(request, slug, toast=f"Logged {name} ({label})")
+             round(fat, 1), _stamp(view_date)))
+    msg = f"Logged {name} ({label})"
+    if view_date != now_local()[:10]:
+        d = datetime.strptime(view_date, "%Y-%m-%d")
+        msg += f" for {d:%b} {d.day}"
+    return _dashboard(request, slug, toast=msg, date=date)
 
 
 def _confirm_page(request: Request, slug: str, **kw):
@@ -203,6 +228,8 @@ def _confirm_page(request: Request, slug: str, **kw):
     hidden = "".join(
         f'<input type="hidden" name="{k}" value="{escape(str(v), quote=True)}">'
         for k, v in kw.items() if k not in ("kcal", "grams", "name"))
+    back_date = kw.get("date") or ""
+    back_href = f"/p/{slug}?date={back_date}" if back_date else f"/p/{slug}"
     html = f"""<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="https://cdn.tailwindcss.com"></script></head>
@@ -216,35 +243,38 @@ def _confirm_page(request: Request, slug: str, **kw):
     <button class="w-full bg-accent text-white rounded-lg py-3 font-semibold">
       Yes, log it</button>
   </form>
-  <a href="/p/{slug}" class="block text-center text-gray-500 hover:underline">
+  <a href="{back_href}" class="block text-center text-gray-500 hover:underline">
     No, take me back</a>
 </div></body></html>"""
     return HTMLResponse(html)
 
 
 @router.post("/{slug}/entry/{entry_id}/delete", response_class=HTMLResponse)
-async def delete_entry(request: Request, slug: str, entry_id: int):
+async def delete_entry(request: Request, slug: str, entry_id: int,
+                       date: str = Form("")):
     with get_db(config.db_path) as db:
         row = db.execute(
             "SELECT name_snapshot FROM entries WHERE id = ? AND profile_id = "
             "(SELECT id FROM profiles WHERE slug = ?)",
             (entry_id, slug)).fetchone()
         if row is None:
-            return _dashboard(request, slug, status_code=404)
+            return _dashboard(request, slug, status_code=404, date=date)
         name = row["name_snapshot"]
         db.execute("UPDATE entries SET deleted_at = "
                    "datetime('now', 'localtime') WHERE id = ?",
                    (entry_id,))
-    return _dashboard(request, slug, toast=f"Deleted {name}", undo_id=entry_id)
+    return _dashboard(request, slug, toast=f"Deleted {name}",
+                      undo_id=entry_id, date=date)
 
 
 @router.post("/{slug}/entry/{entry_id}/restore", response_class=HTMLResponse)
-async def restore_entry(request: Request, slug: str, entry_id: int):
+async def restore_entry(request: Request, slug: str, entry_id: int,
+                        date: str = Form("")):
     with get_db(config.db_path) as db:
         db.execute("""UPDATE entries SET deleted_at = NULL WHERE id = ? AND
                       profile_id = (SELECT id FROM profiles WHERE slug = ?)""",
                    (entry_id, slug))
-    return _dashboard(request, slug, toast="Restored")
+    return _dashboard(request, slug, toast="Restored", date=date)
 
 
 @router.post("/{slug}/copy", response_class=HTMLResponse)
@@ -257,17 +287,18 @@ async def copy_entries(request: Request, slug: str,
                        target_date: str = Form(""),
                        days: str = Form("1"),
                        weekdays: str = Form("0"),
-                       target_profile: str = Form("")):
+                       target_profile: str = Form(""),
+                       date: str = Form("")):
     """Duplicate logged entries.
 
-    mode: 'entry' (one row), 'meal' (one meal today), or 'day' (all of
-    today). target: 'same_day', 'date' (target_date), or 'repeat'
-    (target_date + the next `days` days, capped at 31, optionally
-    weekdays only). Copies keep the original time-of-day and can land
-    in another meal and/or another profile. Deleted source rows are
-    never copied.
+    mode: 'entry' (one row), 'meal' (one meal on the viewed day), or 'day'
+    (all of the viewed day). target: 'same_day' (the viewed day), 'date'
+    (target_date), or 'repeat' (target_date + the next `days` days, capped
+    at 31, optionally weekdays only). Copies keep the original time-of-day
+    and can land in another meal and/or another profile. Deleted source
+    rows are never copied.
     """
-    today = datetime.now().strftime("%Y-%m-%d")
+    view_date = _resolve_date(date)
     # Lenient parsing — blank/garbage form fields must never 422.
     try:
         entry_id_n = int(str(entry_id).strip())
@@ -281,7 +312,7 @@ async def copy_entries(request: Request, slug: str,
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
         if profile is None:
-            return _dashboard(request, slug, status_code=404)
+            return _dashboard(request, slug, status_code=404, date=date)
         pid = profile["id"]
 
         # Destination profile (cross-profile copy); refs stay as-is since
@@ -290,11 +321,11 @@ async def copy_entries(request: Request, slug: str,
         if target_profile and target_profile != slug:
             dest = get_profile(db, target_profile)
             if dest is None:
-                return _dashboard(request, slug,
+                return _dashboard(request, slug, date=date,
                                   warning="That profile doesn't exist.")
             dest_pid, dest_name = dest["id"], dest["name"]
 
-        # ---- Source rows (today; the dashboard only shows today) ----
+        # ---- Source rows (the day being viewed) ----
         if mode == "entry":
             rows = db.execute(
                 """SELECT * FROM entries WHERE id = ? AND profile_id = ?
@@ -303,28 +334,30 @@ async def copy_entries(request: Request, slug: str,
             rows = db.execute(
                 """SELECT * FROM entries WHERE profile_id = ?
                    AND date(logged_at) = ? AND deleted_at IS NULL
-                   ORDER BY logged_at""", (pid, today)).fetchall()
+                   ORDER BY logged_at""", (pid, view_date)).fetchall()
         else:
             if meal not in MEALS:
-                return _dashboard(request, slug, warning="Unknown meal.")
+                return _dashboard(request, slug, date=date,
+                                  warning="Unknown meal.")
             rows = db.execute(
                 """SELECT * FROM entries WHERE profile_id = ? AND meal = ?
                    AND date(logged_at) = ? AND deleted_at IS NULL
-                   ORDER BY logged_at""", (pid, meal, today)).fetchall()
+                   ORDER BY logged_at""", (pid, meal, view_date)).fetchall()
         if not rows:
-            return _dashboard(request, slug,
+            return _dashboard(request, slug, date=date,
                               warning="Nothing to copy — no entries there yet.")
 
         dest_meal = target_meal if target_meal in MEALS else ""
 
         # ---- Target dates ----
         if target == "same_day":
-            dates = [today]
+            dates = [view_date]
         else:
             try:
                 start = datetime.strptime(target_date.strip(), "%Y-%m-%d")
             except ValueError:
-                return _dashboard(request, slug, warning="Pick a valid date.")
+                return _dashboard(request, slug, date=date,
+                                  warning="Pick a valid date.")
             n = days_n if target == "repeat" else 1
             dates = []
             for i in range(n):
@@ -333,7 +366,7 @@ async def copy_entries(request: Request, slug: str,
                     continue
                 dates.append(d.strftime("%Y-%m-%d"))
             if not dates:
-                return _dashboard(request, slug,
+                return _dashboard(request, slug, date=date,
                                   warning="No weekdays in that range.")
 
         # ---- Insert copies: keep time-of-day, swap the date ----
@@ -356,7 +389,9 @@ async def copy_entries(request: Request, slug: str,
 
         # ---- Toast summary ----
         if target == "same_day":
-            when = "today"
+            when = ("today" if view_date == now_local()[:10]
+                    else f"on {datetime.strptime(view_date, '%Y-%m-%d'):%b} "
+                         f"{datetime.strptime(view_date, '%Y-%m-%d').day}")
         elif len(dates) == 1:
             d = datetime.strptime(dates[0], "%Y-%m-%d")
             when = f"on {d:%b} {d.day}"
@@ -371,18 +406,20 @@ async def copy_entries(request: Request, slug: str,
         if dest_pid != pid:
             toast += f" to {dest_name}"
     return _dashboard(request, slug, toast=toast, undo_ids=ids,
-                      undo_target=slug if dest_pid == pid else target_profile)
+                      undo_target=slug if dest_pid == pid else target_profile,
+                      date=date)
 
 
 @router.post("/{slug}/copy/undo", response_class=HTMLResponse)
 async def undo_copy(request: Request, slug: str,
-                    ids: str = Form(""), target: str = Form("")):
+                    ids: str = Form(""), target: str = Form(""),
+                    date: str = Form("")):
     """Soft-delete exactly the rows a copy inserted."""
     id_list = [int(x) for x in ids.split(",") if x.strip().isdigit()]
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
         if profile is None:
-            return _dashboard(request, slug, status_code=404)
+            return _dashboard(request, slug, status_code=404, date=date)
         dest = get_profile(db, target) if target else profile
         if id_list and dest is not None:
             marks = ",".join("?" * len(id_list))
@@ -390,42 +427,60 @@ async def undo_copy(request: Request, slug: str,
                 f"""UPDATE entries SET deleted_at = datetime('now', 'localtime')
                     WHERE id IN ({marks}) AND profile_id = ?""",
                 (*id_list, dest["id"]))
-    return _dashboard(request, slug, toast="Copy undone")
+    return _dashboard(request, slug, toast="Copy undone", date=date)
 
 
 @router.post("/{slug}/water", response_class=HTMLResponse)
-async def add_water(request: Request, slug: str, ounces: float = Form(...)):
+async def add_water(request: Request, slug: str, ounces: float = Form(...),
+                    date: str = Form("")):
     if ounces <= 0:
-        return _dashboard(request, slug, warning="Enter a positive amount.")
+        return _dashboard(request, slug, warning="Enter a positive amount.",
+                          date=date)
+    view_date = _resolve_date(date)
     with get_db(config.db_path) as db:
         pid = get_profile(db, slug)["id"]
         db.execute("INSERT INTO water_logs (profile_id, ounces, logged_at) "
-                   "VALUES (?, ?, ?)", (pid, ounces, now_local()))
-    return _dashboard(request, slug, toast=f"+{ounces:g} oz water")
+                   "VALUES (?, ?, ?)", (pid, ounces, _stamp(view_date)))
+    msg = f"+{ounces:g} oz water"
+    if view_date != now_local()[:10]:
+        d = datetime.strptime(view_date, "%Y-%m-%d")
+        msg += f" on {d:%b} {d.day}"
+    return _dashboard(request, slug, toast=msg, date=date)
 
 
 @router.post("/{slug}/water/undo", response_class=HTMLResponse)
-async def undo_water(request: Request, slug: str):
+async def undo_water(request: Request, slug: str, date: str = Form("")):
+    """Soft-delete the latest water log — scoped to the day being viewed."""
+    view_date = _resolve_date(date)
     with get_db(config.db_path) as db:
         pid = get_profile(db, slug)["id"]
         row = db.execute(
-            """SELECT id FROM water_logs WHERE profile_id = ? AND deleted_at IS NULL
-               ORDER BY logged_at DESC, id DESC LIMIT 1""", (pid,)).fetchone()
+            """SELECT id FROM water_logs WHERE profile_id = ?
+               AND deleted_at IS NULL AND date(logged_at) = ?
+               ORDER BY logged_at DESC, id DESC LIMIT 1""",
+            (pid, view_date)).fetchone()
         if row:
             db.execute("UPDATE water_logs SET deleted_at = "
                        "datetime('now', 'localtime') WHERE id = ?",
                        (row["id"],))
-    return _dashboard(request, slug, toast="Removed last water entry")
+    return _dashboard(request, slug, toast="Removed last water entry",
+                      date=date)
 
 
 @router.post("/{slug}/weight", response_class=HTMLResponse)
-async def add_weight(request: Request, slug: str, value: float = Form(...)):
+async def add_weight(request: Request, slug: str, value: float = Form(...),
+                     date: str = Form("")):
     if value <= 0 or value > 1500:
-        return _dashboard(request, slug, warning="That weight doesn't look right — check the number.")
+        return _dashboard(request, slug, date=date,
+                          warning="That weight doesn't look right — check the number.")
+    view_date = _resolve_date(date)
     with get_db(config.db_path) as db:
         pid = get_profile(db, slug)["id"]
-        today = datetime.now().strftime("%Y-%m-%d")
         db.execute(
             """INSERT INTO body_metrics (profile_id, kind, value, measured_on)
-               VALUES (?, 'weight', ?, ?)""", (pid, value, today))
-    return _dashboard(request, slug, toast=f"Weight logged: {value:g} lb")
+               VALUES (?, 'weight', ?, ?)""", (pid, value, view_date))
+    msg = f"Weight logged: {value:g} lb"
+    if view_date != now_local()[:10]:
+        d = datetime.strptime(view_date, "%Y-%m-%d")
+        msg += f" for {d:%b} {d.day}"
+    return _dashboard(request, slug, toast=msg, date=date)

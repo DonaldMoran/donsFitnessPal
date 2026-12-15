@@ -3,8 +3,8 @@
 {% block header %}
 <nav class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
   <a href="/p/{{ slug }}/coach" class="flex items-center gap-1 text-accent font-semibold hover:underline"><i data-lucide="message-circle-heart" class="w-4 h-4"></i>Coach</a>
-  <a href="/p/{{ slug }}/ai" class="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:underline"><i data-lucide="sparkles" class="w-4 h-4"></i>AI entry</a>
-  <a href="/p/{{ slug }}/scan" class="text-gray-500 dark:text-gray-400 hover:underline">Scan</a>
+  <a href="/p/{{ slug }}/ai{% if not is_today %}?date={{ view_date }}{% endif %}" class="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:underline"><i data-lucide="sparkles" class="w-4 h-4"></i>AI entry</a>
+  <a href="/p/{{ slug }}/scan{% if not is_today %}?date={{ view_date }}{% endif %}" class="text-gray-500 dark:text-gray-400 hover:underline">Scan</a>
   <a href="/p/{{ slug }}/progress" class="text-gray-500 dark:text-gray-400 hover:underline">Trends</a>
   <a href="/p/{{ slug }}/goals" class="text-gray-500 dark:text-gray-400 hover:underline">Goals</a>
   <a href="/" class="text-gray-500 dark:text-gray-400 hover:underline">Switch</a>
@@ -56,9 +56,30 @@
            x-data="{ dayCopyOpen: false, dayTarget: 'date', dayDate: '{{ tomorrow }}',
                     dayDays: 3, dayWeekdays: false }">
     <div class="flex items-center justify-between">
-      <h2 class="font-semibold text-gray-500 dark:text-gray-400 text-sm uppercase tracking-wide">Today</h2>
+      {# ---- Date nav: chevrons step a day; the label is an invisible native
+           date input, so tapping it opens the picker (≥44px target) ---- #}
+      <div class="flex items-center">
+        <a href="/p/{{ slug }}?date={{ prev_date }}" aria-label="Previous day"
+           class="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:text-accent hover:bg-gray-100 dark:hover:bg-gray-700">
+          <i data-lucide="chevron-left" class="w-5 h-5 pointer-events-none"></i></a>
+        <div class="relative min-h-[44px] flex items-center px-1">
+          <span class="font-semibold text-gray-500 dark:text-gray-400 text-sm uppercase tracking-wide pointer-events-none">
+            {% if is_today %}Today{% else %}{{ view_date }}{% endif %}</span>
+          <input type="date" value="{{ view_date }}" aria-label="Jump to date"
+                 onchange="window.location='/p/{{ slug }}?date='+this.value"
+                 class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+        </div>
+        <a href="/p/{{ slug }}?date={{ next_date }}" aria-label="Next day"
+           class="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:text-accent hover:bg-gray-100 dark:hover:bg-gray-700">
+          <i data-lucide="chevron-right" class="w-5 h-5 pointer-events-none"></i></a>
+        {% if not is_today %}
+        <a href="/p/{{ slug }}"
+           class="ml-1 text-sm font-semibold text-accent hover:underline min-h-[44px] flex items-center px-2">Today</a>
+        {% endif %}
+      </div>
       <div class="flex items-center">
         <button type="button" hx-post="/p/{{ slug }}/coach/review"
+                hx-vals='{"date": "{{ view_date }}"}'
                 hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard"
                 class="review-btn flex items-center gap-1.5 text-sm font-semibold text-gray-400 hover:text-accent min-h-[44px] px-2">
           <span class="review-idle items-center gap-1.5"><i data-lucide="message-circle-heart" class="w-4 h-4 pointer-events-none"></i>Review day</span>
@@ -76,7 +97,7 @@
       <div class="absolute inset-0 bg-black/40" @click="dayCopyOpen = false"></div>
       <div class="relative w-full max-w-lg bg-white dark:bg-gray-800 rounded-t-2xl p-5 pb-8 space-y-4">
         <div class="flex items-center justify-between">
-          <h3 class="font-semibold">Copy today's entries <span class="text-sm font-normal text-gray-400">· where to?</span></h3>
+          <h3 class="font-semibold">Copy {% if is_today %}today{% else %}{{ view_date }}{% endif %} entries <span class="text-sm font-normal text-gray-400">· where to?</span></h3>
           <button @click="dayCopyOpen = false" aria-label="Close"
                   class="w-11 h-11 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
             <i data-lucide="x" class="w-5 h-5 pointer-events-none"></i></button>
@@ -84,13 +105,14 @@
 
         <form method="post" action="/p/{{ slug }}/copy" class="space-y-4">
           <input type="hidden" name="mode" value="day">
+          <input type="hidden" name="date" value="{{ view_date }}">
           <input type="hidden" name="weekdays" :value="dayWeekdays ? 1 : 0">
           <input type="hidden" name="target" :value="dayTarget">
 
           <div class="grid grid-cols-3 gap-2">
             <button type="button" @click="dayTarget = 'same_day'"
                     :class="dayTarget === 'same_day' ? 'bg-accent text-white border-accent' : 'border-gray-200 dark:border-gray-600'"
-                    class="min-h-[44px] rounded-lg border text-sm font-semibold">Today</button>
+                    class="min-h-[44px] rounded-lg border text-sm font-semibold">{% if is_today %}Today{% else %}{{ view_date }}{% endif %}</button>
             <button type="button" @click="dayTarget = 'date'"
                     :class="dayTarget === 'date' ? 'bg-accent text-white border-accent' : 'border-gray-200 dark:border-gray-600'"
                     class="min-h-[44px] rounded-lg border text-sm font-semibold">A date</button>
@@ -160,18 +182,18 @@
       {% endif %}
       <div class="min-w-0 space-y-1">
         {% if not goals.calorie_target %}
-        <p class="text-sm text-gray-500 dark:text-gray-400">Today</p>
+        <p class="text-sm text-gray-500 dark:text-gray-400">{% if is_today %}Today{% else %}{{ view_date }}{% endif %}</p>
         {% endif %}
         <p class="text-sm font-semibold text-gray-500 dark:text-gray-400">Calories</p>
         {% if goals.calorie_target %}
         {% set left = goals.calorie_target - totals.kcal %}
         <p class="text-2xl font-bold">{{ left | abs | round|int }}
-          <span class="text-sm font-normal text-gray-400">{% if left >= 0 %}left today{% else %}over goal{% endif %}</span></p>
+          <span class="text-sm font-normal text-gray-400">{% if left >= 0 %}{% if is_today %}left today{% else %}left{% endif %}{% else %}over goal{% endif %}</span></p>
         {% else %}
         <p class="text-4xl font-bold">{{ totals.kcal | round|int }}</p>
         <p class="text-sm text-gray-400"><a href="/p/{{ slug }}/goals" class="text-accent hover:underline">Set a goal →</a></p>
         {% endif %}
-        <a href="/p/{{ slug }}/exercise" class="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-accent pt-1">
+        <a href="/p/{{ slug }}/exercise{% if not is_today %}?date={{ view_date }}{% endif %}" class="flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400 hover:text-accent pt-1">
           <i data-lucide="footprints" class="w-4 h-4 shrink-0"></i>
           <span>Exercise burned</span>
           <b class="{% if exercise_kcal %}text-gray-700 dark:text-gray-200{% endif %}">{{ exercise_kcal }} Cal →</b>
@@ -197,7 +219,7 @@
     {% if totals.protein + totals.carbs + totals.fat > 0 %}
     <div>
       <h3 class="text-sm font-semibold text-gray-500 dark:text-gray-400 flex items-center gap-1.5 mb-2">
-        <i data-lucide="pie-chart" class="w-4 h-4 text-accent"></i>Macros today
+        <i data-lucide="pie-chart" class="w-4 h-4 text-accent"></i>{% if is_today %}Macros today{% else %}Macros · {{ view_date }}{% endif %}
       </h3>
       <div class="relative h-52">
         <canvas id="macroPie"></canvas>
@@ -344,6 +366,7 @@
                   title="Copy this item" aria-label="Copy {{ e.name_snapshot }}">
             <i data-lucide="copy" class="w-4 h-4 pointer-events-none"></i></button>
           <button hx-post="/p/{{ slug }}/entry/{{ e.id }}/delete"
+                  hx-vals='{"date": "{{ view_date }}"}'
                   hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard"
                   class="w-11 h-11 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 flex items-center justify-center"
                   title="Remove" aria-label="Remove {{ e.name_snapshot }}">
@@ -359,6 +382,7 @@
       <form hx-post="/p/{{ slug }}/entry" hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard"
             class="space-y-3">
         <input type="hidden" name="meal" value="{{ meal }}">
+        <input type="hidden" name="date" value="{{ view_date }}">
         <input type="hidden" name="kind" :value="sel ? sel.kind : 'custom'">
         <input type="hidden" name="food_id" :value="sel ? sel.id : 0">
 
@@ -445,7 +469,7 @@
       </form>
       {# ---- Scan shortcut: keeps the meal context so a confirmed scan
            logs one serving straight into this meal ---- #}
-      <a href="/p/{{ slug }}/scan?meal={{ meal }}"
+      <a href="/p/{{ slug }}/scan?meal={{ meal }}{% if not is_today %}&date={{ view_date }}{% endif %}"
          class="mt-3 w-full flex items-center justify-center gap-2 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg py-3 text-sm font-semibold text-gray-500 dark:text-gray-400 hover:border-accent hover:text-accent">
         <i data-lucide="camera" class="w-4 h-4 pointer-events-none"></i>
         Scan barcode or take a label photo
@@ -471,6 +495,7 @@
 
         <form method="post" action="/p/{{ slug }}/copy" class="space-y-4">
           <input type="hidden" name="mode" :value="copyMode">
+          <input type="hidden" name="date" value="{{ view_date }}">
           <input type="hidden" name="meal" value="{{ meal }}">
           <input type="hidden" name="entry_id" :value="copyEntryId">
           <input type="hidden" name="weekdays" :value="copyWeekdays ? 1 : 0">
@@ -479,7 +504,7 @@
           <div class="grid grid-cols-3 gap-2">
             <button type="button" @click="copyTarget = 'same_day'"
                     :class="copyTarget === 'same_day' ? 'bg-accent text-white border-accent' : 'border-gray-200 dark:border-gray-600'"
-                    class="min-h-[44px] rounded-lg border text-sm font-semibold">Today</button>
+                    class="min-h-[44px] rounded-lg border text-sm font-semibold">{% if is_today %}Today{% else %}{{ view_date }}{% endif %}</button>
             <button type="button" @click="copyTarget = 'date'"
                     :class="copyTarget === 'date' ? 'bg-accent text-white border-accent' : 'border-gray-200 dark:border-gray-600'"
                     class="min-h-[44px] rounded-lg border text-sm font-semibold">A date</button>
@@ -554,10 +579,12 @@
         {% for oz in [8, 12, 24] %}
         <form hx-post="/p/{{ slug }}/water" hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard">
           <input type="hidden" name="ounces" value="{{ oz }}">
+          <input type="hidden" name="date" value="{{ view_date }}">
           <button class="bg-gray-100 dark:bg-gray-700 rounded-lg px-4 py-2 font-semibold hover:bg-gray-200 dark:hover:bg-gray-600">+{{ oz }}</button>
         </form>
         {% endfor %}
         <form hx-post="/p/{{ slug }}/water/undo" hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard" class="ml-auto">
+          <input type="hidden" name="date" value="{{ view_date }}">
           <button class="text-sm text-gray-400 hover:underline">undo last</button>
         </form>
       </div>
@@ -578,7 +605,8 @@
       </p>
       {% endif %}
       <form hx-post="/p/{{ slug }}/weight" hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard" class="flex gap-2">
-        <input type="number" name="value" step="0.1" min="1" max="1500" placeholder="Today's weight (lb)" required
+        <input type="hidden" name="date" value="{{ view_date }}">
+        <input type="number" name="value" step="0.1" min="1" max="1500" placeholder="{% if is_today %}Today's weight (lb){% else %}Weight on {{ view_date }} (lb){% endif %}" required
                class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700">
         <button class="bg-accent text-white rounded-lg px-4 font-semibold">Log</button>
       </form>
@@ -587,7 +615,7 @@
 
   {# ---- Quick links ---- #}
   <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-    <a href="/p/{{ slug }}/exercise" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md flex flex-col items-center gap-1.5">
+    <a href="/p/{{ slug }}/exercise{% if not is_today %}?date={{ view_date }}{% endif %}" class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 text-center hover:shadow-md flex flex-col items-center gap-1.5">
       <i data-lucide="footprints" class="w-6 h-6 text-accent"></i>
       <p class="font-semibold text-sm">Exercise</p>
     </a>
@@ -613,12 +641,14 @@
     <span>{{ toast }}</span>
     {% if undo_id %}
     <button hx-post="/p/{{ slug }}/entry/{{ undo_id }}/restore"
+            hx-vals='{"date": "{{ view_date }}"}'
             hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard"
             class="font-semibold text-emerald-400 dark:text-emerald-600">Undo</button>
     {% elif undo_ids %}
     <form hx-post="/p/{{ slug }}/copy/undo" hx-target="#dashboard" hx-swap="outerHTML" hx-select="#dashboard">
       <input type="hidden" name="ids" value="{{ undo_ids | join(',') }}">
       <input type="hidden" name="target" value="{{ undo_target }}">
+      <input type="hidden" name="date" value="{{ view_date }}">
       <button type="submit"
               class="font-semibold text-emerald-400 dark:text-emerald-600">Undo</button>
     </form>

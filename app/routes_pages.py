@@ -20,31 +20,47 @@ templates = None
 config: AppConfig = None
 
 
-def _dashboard_ctx(db, profile, slug: str) -> dict:
+def parse_view_date(raw: str):
+    """Validate a YYYY-MM-DD query/form value; return it or None."""
+    try:
+        datetime.strptime(raw, "%Y-%m-%d")
+        return raw
+    except (ValueError, TypeError):
+        return None
+
+
+def _dashboard_ctx(db, profile, slug: str, date: str = "") -> dict:
     pid = profile["id"]
     now = datetime.now()
     today = now.strftime("%Y-%m-%d")
+    view_date = parse_view_date(date) or today
+    is_today = view_date == today
     lw = latest_metric(db, pid)
     weight = lw["value"] if lw else None
     goals = get_goals(db, pid)
+    d = datetime.strptime(view_date, "%Y-%m-%d")
     return {
         "profile": dict(profile),
         "slug": slug,
         "today": today,
         "tomorrow": (now + timedelta(days=1)).strftime("%Y-%m-%d"),
+        "view_date": view_date,
+        "is_today": is_today,
+        "prev_date": (d - timedelta(days=1)).strftime("%Y-%m-%d"),
+        "next_date": (d + timedelta(days=1)).strftime("%Y-%m-%d"),
         "all_profiles": [dict(r) for r in db.execute(
             "SELECT id, slug, name FROM profiles ORDER BY name")],
-        "totals": day_totals(db, pid, today),
-        "entries": day_entries(db, pid, today),
+        "totals": day_totals(db, pid, view_date),
+        "entries": day_entries(db, pid, view_date),
         "meals": MEALS,
         "goals": goals,
         "macro_targets": macro_targets(goals),
-        "water_oz": round(water_total_oz(db, pid, today), 1),
+        "water_oz": round(water_total_oz(db, pid, view_date), 1),
         "latest_weight": dict(lw) if lw else None,
-        "exercise_kcal": round(day_exercise_kcal(db, pid, today)),
+        "exercise_kcal": round(day_exercise_kcal(db, pid, view_date)),
         "bmi": bmi_info(weight, profile["height_in"]),
         "foods": custom_foods(db, pid),
-        "default_meal": default_meal_for_hour(datetime.now().hour),
+        "default_meal": default_meal_for_hour(now.hour) if is_today else "breakfast",
         "toast": "",
         "warning": "",
         "undo_id": None,
@@ -54,13 +70,13 @@ def _dashboard_ctx(db, profile, slug: str) -> dict:
 
 
 @router.get("/{slug}", response_class=HTMLResponse)
-async def dashboard(request: Request, slug: str):
+async def dashboard(request: Request, slug: str, date: str = ""):
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
         if profile is None:
             return templates.TemplateResponse(
                 request, "index.html", {"profiles": []}, status_code=404)
-        ctx = _dashboard_ctx(db, profile, slug)
+        ctx = _dashboard_ctx(db, profile, slug, date=date)
     return templates.TemplateResponse(request, "profile.html", ctx)
 
 

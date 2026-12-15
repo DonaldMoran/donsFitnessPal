@@ -1,6 +1,8 @@
 """Food search autocomplete + quick logging from search results."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
@@ -29,16 +31,19 @@ async def food_search(request: Request, slug: str, q: str = ""):
 async def quick_log(request: Request, slug: str,
                     kind: str = Form(...), food_id: int = Form(...),
                     meal: str = Form("snack"),
-                    qty: str = Form("1"), unit: str = Form("serving")):
+                    qty: str = Form("1"), unit: str = Form("serving"),
+                    date: str = Form("")):
     """Log a food picked from search.
 
     unit='serving' treats qty as the number of servings (fractions
-    allowed); weight units convert qty directly to grams.
+    allowed); weight units convert qty directly to grams. date stamps
+    the entry onto the day the user is viewing (blank -> today).
     """
-    from .routes_log import _dashboard
+    from .routes_log import _dashboard, _resolve_date, _stamp
     from .helpers import MEALS, servings_label
     if meal not in MEALS:
         meal = "snack"
+    view_date = _resolve_date(date)
     try:
         qty_n = float(str(qty).strip())
     except ValueError:
@@ -48,7 +53,8 @@ async def quick_log(request: Request, slug: str,
         with get_db(config.db_path) as db:
             food = get_by_id(db, kind, food_id)
             if food is None:
-                return _dashboard(request, slug, warning="Food not found.")
+                return _dashboard(request, slug, warning="Food not found.",
+                                  date=date)
             if unit == "serving":
                 per = food.get("serving_grams") or 100.0
                 n = qty_n if qty_n > 0 else 1.0
@@ -76,7 +82,12 @@ async def quick_log(request: Request, slug: str,
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (get_profile(db, slug)["id"], meal, food_id_col, usda_fdc_id,
                  recipe_id, name, grams, round(kcal, 1), round(protein, 1),
-                 round(carbs, 1), round(fat, 1), now_local()))
+                 round(carbs, 1), round(fat, 1), _stamp(view_date)))
     except ValueError:
-        return _dashboard(request, slug, warning=f"Unknown unit '{unit}'.")
-    return _dashboard(request, slug, toast=f"Logged {name} ({label})")
+        return _dashboard(request, slug, date=date,
+                          warning=f"Unknown unit '{unit}'.")
+    msg = f"Logged {name} ({label})"
+    if view_date != now_local()[:10]:
+        d = datetime.strptime(view_date, "%Y-%m-%d")
+        msg += f" for {d:%b} {d.day}"
+    return _dashboard(request, slug, toast=msg, date=date)

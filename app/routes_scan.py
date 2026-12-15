@@ -107,23 +107,26 @@ def _valid_meal(value: str) -> str:
 async def scan_page(request: Request, slug: str):
     from .routes_log import _dashboard
     meal = _valid_meal(request.query_params.get("meal", ""))
+    date = request.query_params.get("date", "")
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
     if profile is None:
         return _dashboard(request, slug, status_code=404)
     return templates.TemplateResponse(
         request, "scan.html", {"profile": dict(profile), "slug": slug,
-                               "meal": meal})
+                               "meal": meal, "date": date})
 
 
 @router.post("/{slug}/barcode", response_class=HTMLResponse)
 async def barcode_lookup(request: Request, slug: str,
-                         code: str = Form(...), meal: str = Form("")):
+                         code: str = Form(...), meal: str = Form(""),
+                         date: str = Form("")):
     from .routes_log import _dashboard
     meal = _valid_meal(meal)
     code = "".join(ch for ch in code if ch.isdigit())
     if len(code) < 6:
-        return _dashboard(request, slug, warning="That barcode looks too short.")
+        return _dashboard(request, slug, warning="That barcode looks too short.",
+                          date=date)
 
     with get_db(config.db_path) as db:
         pid = get_profile(db, slug)["id"]
@@ -159,44 +162,47 @@ async def barcode_lookup(request: Request, slug: str,
                 cached = False
 
     if food is None:
-        return _dashboard(request, slug,
+        return _dashboard(request, slug, date=date,
                           warning=f"No product found for barcode {code}. "
                                   "Try a label photo instead.")
     return templates.TemplateResponse(request, "scan_result.html", {
         "profile": {"name": slug}, "slug": slug, "meals": MEALS,
-        "food": food, "cached": cached, "barcode": code, "meal": meal})
+        "food": food, "cached": cached, "barcode": code, "meal": meal,
+        "date": date})
 
 
 @router.post("/{slug}/label-photo", response_class=HTMLResponse)
 async def label_photo(request: Request, slug: str,
                       photo: UploadFile | None = File(None),
-                      meal: str = Form("")):
+                      meal: str = Form(""), date: str = Form("")):
     from .routes_log import _dashboard
     meal = _valid_meal(meal)
     # Optional so a dropped field shows a friendly warning instead of 422.
     data = await photo.read() if photo is not None else b""
     if not data:
-        return _dashboard(request, slug, warning="No photo received — try again.")
+        return _dashboard(request, slug, warning="No photo received — try again.",
+                          date=date)
     try:
         raw = await chat_vision(config.llm, LABEL_PROMPT,
                                 _b64(_prepare_photo(data)), json_mode=True)
         result = extract_json(raw)
     except RuntimeError as exc:
         if "timed out" in str(exc).lower():
-            return _dashboard(request, slug,
+            return _dashboard(request, slug, date=date,
                               warning="Reading the label took too long — try "
                                       "again with a closer, flatter photo.")
-        return _dashboard(request, slug, warning=f"Vision failed: {exc}")
+        return _dashboard(request, slug, warning=f"Vision failed: {exc}",
+                          date=date)
     except ValueError:
-        return _dashboard(request, slug,
+        return _dashboard(request, slug, date=date,
                           warning="Couldn't read a nutrition label in that photo. "
                                   "Try closer, flatter, better lit.")
     if not isinstance(result, dict) or result.get("kcal") is None:
-        return _dashboard(request, slug,
+        return _dashboard(request, slug, date=date,
                           warning="That photo doesn't look like a nutrition label.")
     return templates.TemplateResponse(request, "label_review.html", {
         "profile": {"name": slug}, "slug": slug, "meals": MEALS,
-        "r": result, "meal": meal})
+        "r": result, "meal": meal, "date": date})
 
 
 # Vision models read ~1500px images just as well as 4000px ones, but much
@@ -241,17 +247,20 @@ async def label_save(request: Request, slug: str,
                      fiber_g: str = Form(""), sugar_g: str = Form(""),
                      sodium_mg: str = Form(""),
                      log_now: int = Form(0), meal: str = Form("snack"),
-                     qty: str = Form("1"), unit: str = Form("serving")):
+                     qty: str = Form("1"), unit: str = Form("serving"),
+                     date: str = Form("")):
     """Save the reviewed label data as a custom food; optionally log it.
 
     When logging, unit='serving' treats qty as the number of servings
     (fractions allowed) and scales the label's per-serving numbers.
     """
-    from .routes_log import _dashboard
+    from .routes_log import _dashboard, _resolve_date, _stamp
     from .helpers import servings_label
+    from datetime import datetime
     name = name.strip()
     if not name:
-        return _dashboard(request, slug, warning="Food name is required.")
+        return _dashboard(request, slug, warning="Food name is required.",
+                          date=date)
     if serving_grams <= 0:
         serving_grams = 100.0
     factor = 100.0 / serving_grams
@@ -298,12 +307,17 @@ async def label_save(request: Request, slug: str,
                     grams = serving_grams
                 label = serving_label.strip() or f"{grams:g} g"
             f = grams / serving_grams
+            view_date = _resolve_date(date)
             db.execute(
                 """INSERT INTO entries (profile_id, meal, food_id, name_snapshot,
                        grams, kcal, protein_g, carbs_g, fat_g, logged_at)
                    VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 (pid, meal, food_id, name, round(grams, 1),
                  round(kcal * f, 1), round(protein_g * f, 1),
-                 round(carbs_g * f, 1), round(fat_g * f, 1), now_local()))
+                 round(carbs_g * f, 1), round(fat_g * f, 1),
+                 _stamp(view_date)))
             toast = f"Logged {name} ({label})"
-    return _dashboard(request, slug, toast=toast)
+            if view_date != now_local()[:10]:
+                d = datetime.strptime(view_date, "%Y-%m-%d")
+                toast += f" for {d:%b} {d.day}"
+    return _dashboard(request, slug, toast=toast, date=date)

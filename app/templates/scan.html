@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Scan — {{ profile.name }}{% endblock %}
 {% block header %}
-<nav class="text-sm"><a href="/p/{{ slug }}{% if meal %}?meal={{ meal }}{% endif %}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
+<nav class="text-sm"><a href="/p/{{ slug }}?{% if meal %}meal={{ meal }}{% if date %}&{% endif %}{% endif %}{% if date %}date={{ date }}{% endif %}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
 {% endblock %}
 {% block content %}
 <div class="max-w-lg mx-auto space-y-6">
@@ -19,6 +19,7 @@
     <form method="post" action="/p/{{ slug }}/barcode" id="barcodeForm" class="flex gap-2"
           x-data="{ busy: false }" @submit="busy = true">
       {% if meal %}<input type="hidden" name="meal" value="{{ meal }}">{% endif %}
+      <input type="hidden" name="date" value="{{ date or '' }}">
       <input type="text" name="code" id="barcodeInput" inputmode="numeric"
              placeholder="Enter or scan barcode"
              class="flex-1 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-3">
@@ -51,6 +52,7 @@
           enctype="multipart/form-data" class="space-y-2"
           x-data="{ busy: false }" @submit="busy = true">
       {% if meal %}<input type="hidden" name="meal" value="{{ meal }}">{% endif %}
+      <input type="hidden" name="date" value="{{ date or '' }}">
       {# NOTE: no :disabled here — disabling the file input would drop the
          photo from the multipart body (the iOS 422 black screen). #}
       <input type="file" name="photo" accept="image/*" capture="environment" required

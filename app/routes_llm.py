@@ -8,6 +8,7 @@ match chips) -> entries are logged only after confirmation.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
@@ -134,7 +135,7 @@ async def _rerank_matches(items: list[dict]) -> None:
 
 
 @router.get("/{slug}/ai", response_class=HTMLResponse)
-async def ai_page(request: Request, slug: str, meal: str = ""):
+async def ai_page(request: Request, slug: str, meal: str = "", date: str = ""):
     from .routes_log import _dashboard  # reuse for 404 handling
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
@@ -145,16 +146,18 @@ async def ai_page(request: Request, slug: str, meal: str = ""):
     return templates.TemplateResponse(
         request, "ai.html",
         {"profile": dict(profile), "slug": slug, "meals": MEALS,
-         "default_meal": meal})
+         "default_meal": meal, "date": date})
 
 
 @router.post("/{slug}/ai/parse", response_class=HTMLResponse)
 async def ai_parse(request: Request, slug: str,
-                   text: str = Form(...), meal: str = Form("")):
+                   text: str = Form(...), meal: str = Form(""),
+                   date: str = Form("")):
     from .routes_log import _dashboard
     text = text.strip()
     if not text:
-        return _dashboard(request, slug, warning="Type what you ate first.")
+        return _dashboard(request, slug, warning="Type what you ate first.",
+                          date=date)
     if meal not in MEALS:
         meal = ""
     try:
@@ -162,11 +165,12 @@ async def ai_parse(request: Request, slug: str,
     except RuntimeError as exc:
         return templates.TemplateResponse(request, "ai.html", {
             "profile": {"name": slug}, "slug": slug, "meals": MEALS,
-            "default_meal": meal, "error": str(exc)}, status_code=502)
+            "default_meal": meal, "error": str(exc), "date": date},
+            status_code=502)
     except (ValueError, KeyError):
         return templates.TemplateResponse(request, "ai.html", {
             "profile": {"name": slug}, "slug": slug, "meals": MEALS,
-            "default_meal": meal,
+            "default_meal": meal, "date": date,
             "error": "Couldn't understand that — try rephrasing."},
             status_code=422)
 
@@ -193,7 +197,7 @@ async def ai_parse(request: Request, slug: str,
     if not items:
         return templates.TemplateResponse(request, "ai.html", {
             "profile": {"name": slug}, "slug": slug, "meals": MEALS,
-            "default_meal": meal,
+            "default_meal": meal, "date": date,
             "error": "No foods found in that description — try naming them."},
             status_code=422)
     await _rerank_matches(items)
@@ -201,7 +205,8 @@ async def ai_parse(request: Request, slug: str,
         it["grams"] = _default_grams(it["qty"], it["unit"], it["match"])
     return templates.TemplateResponse(request, "ai_confirm.html", {
         "profile": {"name": slug}, "slug": slug, "text": text,
-        "items_json": json.dumps(items), "default_meal": meal or "snack"})
+        "items_json": json.dumps(items), "default_meal": meal or "snack",
+        "date": date})
 
 
 @router.post("/{slug}/ai/log", response_class=HTMLResponse)
@@ -209,10 +214,12 @@ async def ai_log(request: Request, slug: str,
                  kinds: list[str] = Form(...),
                  food_ids: list[int] = Form(...),
                  grams: list[float] = Form(...),
-                 meals: list[str] = Form(default=[])):
+                 meals: list[str] = Form(default=[]),
+                 date: str = Form("")):
     """Log the confirmed items. Nutrition always recomputed from local DB."""
-    from .routes_log import _dashboard
+    from .routes_log import _dashboard, _resolve_date, _stamp
     from .food_search import get_by_id
+    view_date = _resolve_date(date)
     logged = 0
     with get_db(config.db_path) as db:
         pid = get_profile(db, slug)["id"]
@@ -237,8 +244,12 @@ async def ai_log(request: Request, slug: str,
                  round((food["protein_g_per_100g"] or 0) * factor, 1),
                  round((food["carbs_g_per_100g"] or 0) * factor, 1),
                  round((food["fat_g_per_100g"] or 0) * factor, 1),
-                 now_local()))
+                 _stamp(view_date)))
             logged += 1
     if logged == 0:
-        return _dashboard(request, slug, warning="Nothing to log.")
-    return _dashboard(request, slug, toast=f"Logged {logged} item{'s' if logged > 1 else ''}")
+        return _dashboard(request, slug, warning="Nothing to log.", date=date)
+    msg = f"Logged {logged} item{'s' if logged > 1 else ''}"
+    if view_date != now_local()[:10]:
+        d = datetime.strptime(view_date, "%Y-%m-%d")
+        msg += f" for {d:%b} {d.day}"
+    return _dashboard(request, slug, toast=msg, date=date)

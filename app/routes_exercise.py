@@ -22,26 +22,29 @@ DEFAULT_WEIGHT_LB = 170.0  # used for the kcal estimate when no weight logged
 
 
 def _page(request: Request, slug: str, toast: str = "", warning: str = "",
-          status_code: int = 200):
+          status_code: int = 200, date: str = ""):
+    from .routes_log import _resolve_date
+    view_date = _resolve_date(date)
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
         if profile is None:
             return templates.TemplateResponse(
                 request, "index.html", {"profiles": []}, status_code=404)
         pid = profile["id"]
-        today = datetime.now().strftime("%Y-%m-%d")
         lw = latest_metric(db, pid)
-        exercises = day_exercises(db, pid, today)
+        exercises = day_exercises(db, pid, view_date)
         ctx = {
             "profile": dict(profile),
             "slug": slug,
             "exercises": exercises,
-            "exercise_kcal": round(day_exercise_kcal(db, pid, today)),
+            "exercise_kcal": round(day_exercise_kcal(db, pid, view_date)),
             "weight_lb": round(lw["value"], 1) if lw else None,
             "est_weight_lb": round(lw["value"], 1) if lw else DEFAULT_WEIGHT_LB,
             "mets": [{"name": n, "met": m} for n, m in EXERCISE_METS],
             "toast": toast,
             "warning": warning,
+            "date": view_date,
+            "is_today": view_date == now_local()[:10],
         }
     return templates.TemplateResponse(request, "exercise.html", ctx,
                                       status_code=status_code)
@@ -49,19 +52,24 @@ def _page(request: Request, slug: str, toast: str = "", warning: str = "",
 
 @router.get("/{slug}/exercise", response_class=HTMLResponse)
 async def exercise_page(request: Request, slug: str):
-    return _page(request, slug)
+    from .routes_log import _resolve_date
+    date = request.query_params.get("date", "")
+    return _page(request, slug, date=_resolve_date(date))
 
 
 @router.post("/{slug}/exercise", response_class=HTMLResponse)
 async def add_exercise(request: Request, slug: str,
                        name: str = Form(...),
                        minutes: float = Form(...),
-                       kcal: float = Form(0)):
+                       kcal: float = Form(0), date: str = Form("")):
+    from .routes_log import _resolve_date, _stamp
+    view_date = _resolve_date(date)
     if minutes <= 0 or minutes > 600:
-        return _page(request, slug, warning="Minutes must be between 0 and 600.")
+        return _page(request, slug, warning="Minutes must be between 0 and 600.",
+                     date=date)
     name = name.strip()
     if not name:
-        return _page(request, slug, warning="Pick an exercise.")
+        return _page(request, slug, warning="Pick an exercise.", date=date)
 
     with get_db(config.db_path) as db:
         pid = get_profile(db, slug)["id"]
@@ -72,25 +80,30 @@ async def add_exercise(request: Request, slug: str,
             weight = lw["value"] if lw else DEFAULT_WEIGHT_LB
             kcal = exercise_kcal(met, weight, minutes) if met else 0
         if kcal <= 0 or kcal > 5000:
-            return _page(request, slug,
+            return _page(request, slug, date=date,
                                warning="That calorie estimate doesn't look right — "
                                        "enter it manually.")
         db.execute("INSERT INTO exercises (profile_id, name, minutes, kcal, "
                    "logged_at) VALUES (?, ?, ?, ?, ?)",
-                   (pid, name, minutes, round(kcal), now_local()))
-    return _page(request, slug, toast=f"Logged {name} ({minutes:g} min)")
+                   (pid, name, minutes, round(kcal), _stamp(view_date)))
+    toast = f"Logged {name} ({minutes:g} min)"
+    if view_date != now_local()[:10]:
+        d = datetime.strptime(view_date, "%Y-%m-%d")
+        toast += f" for {d:%b} {d.day}"
+    return _page(request, slug, toast=toast, date=date)
 
 
 @router.post("/{slug}/exercise/{ex_id}/delete", response_class=HTMLResponse)
-async def delete_exercise(request: Request, slug: str, ex_id: int):
+async def delete_exercise(request: Request, slug: str, ex_id: int,
+                          date: str = Form("")):
     with get_db(config.db_path) as db:
         row = db.execute(
             "SELECT name FROM exercises WHERE id = ? AND profile_id = "
             "(SELECT id FROM profiles WHERE slug = ?)",
             (ex_id, slug)).fetchone()
         if row is None:
-            return _page(request, slug, status_code=404)
+            return _page(request, slug, status_code=404, date=date)
         name = row["name"]
         db.execute("UPDATE exercises SET deleted_at = "
                    "datetime('now', 'localtime') WHERE id = ?", (ex_id,))
-    return _page(request, slug, toast=f"Deleted {name}")
+    return _page(request, slug, toast=f"Deleted {name}", date=date)

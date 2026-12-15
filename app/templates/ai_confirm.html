@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Review — {{ profile.name }}{% endblock %}
 {% block header %}
-<nav class="text-sm"><a href="/p/{{ slug }}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
+<nav class="text-sm"><a href="/p/{{ slug }}{% if date %}?date={{ date }}{% endif %}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
 {% endblock %}
 {% block content %}
 <div class="max-w-lg mx-auto space-y-4">
@@ -11,12 +11,13 @@
   </div>
 
   <form method="post" action="/p/{{ slug }}/ai/log" class="space-y-3">
+    <input type="hidden" name="date" value="{{ date or '' }}">
     <div id="items" class="space-y-3"></div>
 
     <noscript><p class="text-red-600 text-sm">This page needs JavaScript to review items.</p></noscript>
 
     <div class="flex gap-2 pt-2">
-      <a href="/p/{{ slug }}/ai" class="rounded-lg px-4 py-3 text-gray-500 hover:underline">Start over</a>
+      <a href="/p/{{ slug }}/ai{% if date %}?date={{ date }}{% endif %}" class="rounded-lg px-4 py-3 text-gray-500 hover:underline">Start over</a>
       <button id="logAll" class="flex-1 bg-accent text-white rounded-lg py-3 font-semibold text-lg"
               style="display:none">Log everything</button>
     </div>

@@ -100,21 +100,26 @@ async def coach_send(request: Request, slug: str, text: str = Form("")):
 
 
 @router.post("/{slug}/coach/review", response_class=HTMLResponse)
-async def coach_review(request: Request, slug: str):
-    """Dashboard card: one-shot verdict on today vs goals (not persisted)."""
-    from .routes_log import _dashboard
+async def coach_review(request: Request, slug: str, date: str = Form("")):
+    """Dashboard card: one-shot verdict on the viewed day vs goals."""
+    from .routes_log import _dashboard, _resolve_date
+    view_date = _resolve_date(date)
+    is_today = view_date == now_local()[:10]
     with get_db(config.db_path) as db:
         profile = get_profile(db, slug)
         if profile is None:
             return _dashboard(request, slug, status_code=404)
-        digest = build_digest(db, profile["id"])
+        digest = build_digest(db, profile["id"], view_date)
+    prompt = REVIEW_PROMPT if is_today else (
+        f"Give me a quick review of how {view_date} went against my goals: "
+        "did I hit them, and what's one thing to do differently next time?")
     review = ""
     try:
         review, _ = await coach_reply(config.llm, [], digest=digest,
-                                      extra_prompt=REVIEW_PROMPT)
+                                      extra_prompt=prompt)
     except RuntimeError:
         review = ""
-    return _dashboard(request, slug, review=review)
+    return _dashboard(request, slug, review=review, date=date)
 
 
 @router.post("/{slug}/coach/clear", response_class=HTMLResponse)

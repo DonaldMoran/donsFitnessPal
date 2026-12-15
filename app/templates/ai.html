@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}AI entry — {{ profile.name }}{% endblock %}
 {% block header %}
-<nav class="text-sm"><a href="/p/{{ slug }}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
+<nav class="text-sm"><a href="/p/{{ slug }}{% if date %}?date={{ date }}{% endif %}" class="text-gray-500 dark:text-gray-400 hover:underline">← Dashboard</a></nav>
 {% endblock %}
 {% block content %}
 <div class="space-y-4 max-w-lg mx-auto">
@@ -16,6 +16,7 @@
   {% endif %}
 
   <form method="post" action="/p/{{ slug }}/ai/parse" class="space-y-3">
+    <input type="hidden" name="date" value="{{ date or '' }}">
     <textarea name="text" rows="3" required autofocus
               placeholder="e.g. two scrambled eggs and a slice of whole wheat toast with butter"
               class="w-full rounded-xl border-gray-300 dark:border-gray-600 dark:bg-gray-800 p-4 text-lg"></textarea>

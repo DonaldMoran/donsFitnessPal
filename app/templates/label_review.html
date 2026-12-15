@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Review label — {{ profile.name }}{% endblock %}
 {% block header %}
-<nav class="text-sm"><a href="/p/{{ slug }}/scan{% if meal %}?meal={{ meal }}{% endif %}" class="text-gray-500 dark:text-gray-400 hover:underline">← Scan</a></nav>
+<nav class="text-sm"><a href="/p/{{ slug }}/scan?{% if meal %}meal={{ meal }}{% if date %}&{% endif %}{% endif %}{% if date %}date={{ date }}{% endif %}" class="text-gray-500 dark:text-gray-400 hover:underline">← Scan</a></nav>
 {% endblock %}
 {% block content %}
 <div class="max-w-lg mx-auto space-y-4">
@@ -14,6 +14,7 @@
   <form method="post" action="/p/{{ slug }}/label-save"
         class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3"
         x-data="{ logNow: {{ 'true' if meal else 'false' }} }">
+    <input type="hidden" name="date" value="{{ date or '' }}">
     <div class="grid grid-cols-2 gap-2">
       <input type="text" name="name" value="{{ r.name or '' }}" placeholder="Food name" required
              class="col-span-2 rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-700 py-3">
@@ -76,7 +77,7 @@
     </div>
 
     <div class="flex gap-2 pt-2">
-      <a href="/p/{{ slug }}/scan{% if meal %}?meal={{ meal }}{% endif %}" class="rounded-lg px-4 py-3 text-gray-500 hover:underline">Discard</a>
+      <a href="/p/{{ slug }}/scan?{% if meal %}meal={{ meal }}{% if date %}&{% endif %}{% endif %}{% if date %}date={{ date }}{% endif %}" class="rounded-lg px-4 py-3 text-gray-500 hover:underline">Discard</a>
       <button class="flex-1 bg-accent text-white rounded-lg py-3 font-semibold text-lg">
         {% if meal %}
         <span x-show="!logNow" x-cloak>Save food</span>
