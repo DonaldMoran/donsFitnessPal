@@ -91,7 +91,7 @@ async def save_goals(request: Request, slug: str,
         db.execute(
             """INSERT INTO goals (profile_id, calorie_target, protein_pct,
                    carbs_pct, fat_pct, water_oz, weight_target_lb, updated_at)
-               VALUES (?,?,?,?,?,?,?, datetime('now'))
+               VALUES (?,?,?,?,?,?,?, datetime('now', 'localtime'))
                ON CONFLICT(profile_id) DO UPDATE SET
                  calorie_target=excluded.calorie_target,
                  protein_pct=excluded.protein_pct,
@@ -99,7 +99,7 @@ async def save_goals(request: Request, slug: str,
                  fat_pct=excluded.fat_pct,
                  water_oz=excluded.water_oz,
                  weight_target_lb=excluded.weight_target_lb,
-                 updated_at=datetime('now')""",
+                 updated_at=datetime('now', 'localtime')""",
             (pid, num(calorie_target), num(protein_pct), num(carbs_pct),
              num(fat_pct), num(water_oz), num(weight_target_lb)))
     return await goals_page(request, slug)

@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse
 
 from .config import AppConfig
 from .db import get_db
-from .helpers import MEALS, get_profile
+from .helpers import MEALS, get_profile, now_local
 from .llm import chat_vision, extract_json
 from .units import to_grams
 
@@ -145,14 +145,15 @@ async def barcode_lookup(request: Request, slug: str,
                     """INSERT INTO foods (profile_id, name, brand, source, barcode,
                            kcal_per_100g, protein_g_per_100g, carbs_g_per_100g,
                            fat_g_per_100g, fiber_g_per_100g, sugar_g_per_100g,
-                           sodium_mg_per_100g, serving_grams, serving_label)
-                       VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           sodium_mg_per_100g, serving_grams, serving_label,
+                           created_at, updated_at)
+                       VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (fetched["name"], fetched["brand"], fetched["source"], code,
                      fetched["kcal_per_100g"], fetched["protein_g_per_100g"],
                      fetched["carbs_g_per_100g"], fetched["fat_g_per_100g"],
                      fetched["fiber_g_per_100g"], fetched["sugar_g_per_100g"],
                      fetched["sodium_mg_per_100g"], fetched["serving_grams"],
-                     fetched["serving_label"]))
+                     fetched["serving_label"], now_local(), now_local()))
                 food = dict(db.execute("SELECT * FROM foods WHERE id = ?",
                                        (cur.lastrowid,)).fetchone())
                 cached = False
@@ -267,12 +268,14 @@ async def label_save(request: Request, slug: str,
             """INSERT INTO foods (profile_id, name, brand, source,
                    kcal_per_100g, protein_g_per_100g, carbs_g_per_100g,
                    fat_g_per_100g, fiber_g_per_100g, sugar_g_per_100g,
-                   sodium_mg_per_100g, serving_grams, serving_label)
-               VALUES (?,?,?,'label_photo',?,?,?,?,?,?,?,?,?)""",
+                   sodium_mg_per_100g, serving_grams, serving_label,
+                   created_at, updated_at)
+               VALUES (?,?,?,'label_photo',?,?,?,?,?,?,?,?,?,?,?)""",
             (pid, name, brand.strip() or None,
              kcal * factor, protein_g * factor, carbs_g * factor, fat_g * factor,
              _opt(fiber_g), _opt(sugar_g), _opt(sodium_mg),
-             serving_grams, serving_label.strip() or None))
+             serving_grams, serving_label.strip() or None,
+             now_local(), now_local()))
         food_id = cur.lastrowid
         toast = f"Saved {name}"
         if log_now:
@@ -297,10 +300,10 @@ async def label_save(request: Request, slug: str,
             f = grams / serving_grams
             db.execute(
                 """INSERT INTO entries (profile_id, meal, food_id, name_snapshot,
-                       grams, kcal, protein_g, carbs_g, fat_g)
-                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                       grams, kcal, protein_g, carbs_g, fat_g, logged_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
                 (pid, meal, food_id, name, round(grams, 1),
                  round(kcal * f, 1), round(protein_g * f, 1),
-                 round(carbs_g * f, 1), round(fat_g * f, 1)))
+                 round(carbs_g * f, 1), round(fat_g * f, 1), now_local()))
             toast = f"Logged {name} ({label})"
     return _dashboard(request, slug, toast=toast)

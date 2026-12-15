@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse
 from .coach import build_digest, coach_reply, history_for_llm
 from .config import AppConfig
 from .db import get_db
-from .helpers import get_profile
+from .helpers import get_profile, now_local
 
 router = APIRouter(prefix="/p")
 
@@ -65,8 +65,9 @@ async def coach_send(request: Request, slug: str, text: str = Form("")):
         pid = profile["id"]
         if text:
             db.execute(
-                "INSERT INTO coach_messages (profile_id, role, content) "
-                "VALUES (?, 'user', ?)", (pid, text))
+                "INSERT INTO coach_messages (profile_id, role, content, "
+                "logged_at) VALUES (?, 'user', ?, ?)",
+                (pid, text, now_local()))
         messages = _messages(db, pid)
         if not text:
             return templates.TemplateResponse(
@@ -90,8 +91,8 @@ async def coach_send(request: Request, slug: str, text: str = Form("")):
             pid = profile["id"]
             db.execute(
                 "INSERT INTO coach_messages (profile_id, role, content, "
-                "searched) VALUES (?, 'assistant', ?, ?)",
-                (pid, reply, 1 if searched else 0))
+                "searched, logged_at) VALUES (?, 'assistant', ?, ?, ?)",
+                (pid, reply, 1 if searched else 0, now_local()))
             messages = _messages(db, pid)
     return templates.TemplateResponse(
         request, "_coach_thread.html",
@@ -130,7 +131,7 @@ async def coach_clear(request: Request, slug: str):
                WHERE profile_id = ? AND deleted_at IS NULL""",
             (pid,)).fetchone()[0]
         db.execute(
-            """UPDATE coach_messages SET deleted_at = datetime('now')
+            """UPDATE coach_messages SET deleted_at = datetime('now', 'localtime')
                WHERE profile_id = ? AND deleted_at IS NULL""", (pid,))
     return _page(request, profile, slug, [], toast="Chat cleared",
                  undo_max_id=max_id or None)

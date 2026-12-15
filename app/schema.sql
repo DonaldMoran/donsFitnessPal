@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     sex TEXT,                            -- 'm' | 'f' | NULL
     birth_year INTEGER,
     height_in REAL,                      -- inches (US units first)
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- Daily goals per profile. No caps enforced anywhere in code.
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS goals (
     fat_g REAL,
     water_oz REAL,
     weight_target_lb REAL,
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- Custom foods created by users (incl. label-photo extraction results).
@@ -44,8 +44,8 @@ CREATE TABLE IF NOT EXISTS foods (
     sodium_mg_per_100g REAL,
     serving_grams REAL,                    -- typical serving size in grams, if known
     serving_label TEXT,                    -- e.g. '1 cup', '1 bar'
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_foods_name ON foods(name);
 CREATE INDEX IF NOT EXISTS idx_foods_barcode ON foods(barcode);
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS entries (
     name_snapshot TEXT NOT NULL,           -- food name at log time (survives food deletion)
     grams REAL NOT NULL,
     kcal REAL, protein_g REAL, carbs_g REAL, fat_g REAL,
-    logged_at TEXT NOT NULL DEFAULT (datetime('now')),
+    logged_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     deleted_at TEXT                        -- soft delete for undo window
 );
 CREATE INDEX IF NOT EXISTS idx_entries_profile_day ON entries(profile_id, logged_at);
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS recipes (
     profile_id INTEGER REFERENCES profiles(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     servings REAL NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS recipe_ingredients (
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS exercises (
     name TEXT NOT NULL,
     minutes REAL,
     kcal REAL,
-    logged_at TEXT NOT NULL DEFAULT (datetime('now')),
+    logged_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_exercises_profile_day ON exercises(profile_id, logged_at);
@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS body_metrics (
     profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     kind TEXT NOT NULL DEFAULT 'weight',   -- 'weight' | 'waist' | ...
     value REAL NOT NULL,                   -- lb for weight, inches for waist
-    measured_on TEXT NOT NULL DEFAULT (date('now')),
+    measured_on TEXT NOT NULL DEFAULT (date('now', 'localtime')),
     note TEXT,
     deleted_at TEXT
 );
@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS water_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     ounces REAL NOT NULL,
-    logged_at TEXT NOT NULL DEFAULT (datetime('now')),
+    logged_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_water_profile_day ON water_logs(profile_id, logged_at);
@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS food_corrections (
     food_key TEXT NOT NULL,                -- normalized food name
     grams REAL,                            -- corrected/confirmed amount
     times_confirmed INTEGER NOT NULL DEFAULT 1,
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     UNIQUE(profile_id, food_key)
 );
 
@@ -165,7 +165,7 @@ CREATE TABLE IF NOT EXISTS coach_messages (
     role TEXT NOT NULL,                   -- 'user' | 'assistant'
     content TEXT NOT NULL,
     searched INTEGER NOT NULL DEFAULT 0,  -- 1 when the reply used web search
-    logged_at TEXT NOT NULL DEFAULT (datetime('now')),
+    logged_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_coach_msgs ON coach_messages(profile_id, deleted_at);

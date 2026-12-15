@@ -9,7 +9,8 @@ from fastapi.responses import HTMLResponse
 from .config import AppConfig
 from .db import get_db
 from .exercise_mets import EXERCISE_METS, MET_BY_NAME, exercise_kcal
-from .helpers import day_exercises, day_exercise_kcal, get_profile, latest_metric
+from .helpers import (day_exercises, day_exercise_kcal, get_profile,
+                      latest_metric, now_local)
 
 router = APIRouter(prefix="/p")
 
@@ -74,8 +75,9 @@ async def add_exercise(request: Request, slug: str,
             return _page(request, slug,
                                warning="That calorie estimate doesn't look right — "
                                        "enter it manually.")
-        db.execute("INSERT INTO exercises (profile_id, name, minutes, kcal) "
-                   "VALUES (?, ?, ?, ?)", (pid, name, minutes, round(kcal)))
+        db.execute("INSERT INTO exercises (profile_id, name, minutes, kcal, "
+                   "logged_at) VALUES (?, ?, ?, ?, ?)",
+                   (pid, name, minutes, round(kcal), now_local()))
     return _page(request, slug, toast=f"Logged {name} ({minutes:g} min)")
 
 
@@ -89,6 +91,6 @@ async def delete_exercise(request: Request, slug: str, ex_id: int):
         if row is None:
             return _page(request, slug, status_code=404)
         name = row["name"]
-        db.execute("UPDATE exercises SET deleted_at = datetime('now') WHERE id = ?",
-                   (ex_id,))
+        db.execute("UPDATE exercises SET deleted_at = "
+                   "datetime('now', 'localtime') WHERE id = ?", (ex_id,))
     return _page(request, slug, toast=f"Deleted {name}")

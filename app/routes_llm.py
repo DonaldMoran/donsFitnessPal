@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from .config import AppConfig
 from .db import get_db
 from .food_search import search
-from .helpers import MEALS, get_profile
+from .helpers import MEALS, get_profile, now_local
 from .llm import chat, extract_json
 from .units import to_grams
 
@@ -226,8 +226,9 @@ async def ai_log(request: Request, slug: str,
             factor = g / 100.0
             db.execute(
                 """INSERT INTO entries (profile_id, meal, food_id, usda_fdc_id,
-                       name_snapshot, grams, kcal, protein_g, carbs_g, fat_g)
-                   VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                       name_snapshot, grams, kcal, protein_g, carbs_g, fat_g,
+                       logged_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (pid, meal,
                  food_id if kind != "usda" else None,
                  food_id if kind == "usda" else None,
@@ -235,7 +236,8 @@ async def ai_log(request: Request, slug: str,
                  round((food["kcal_per_100g"] or 0) * factor, 1),
                  round((food["protein_g_per_100g"] or 0) * factor, 1),
                  round((food["carbs_g_per_100g"] or 0) * factor, 1),
-                 round((food["fat_g_per_100g"] or 0) * factor, 1)))
+                 round((food["fat_g_per_100g"] or 0) * factor, 1),
+                 now_local()))
             logged += 1
     if logged == 0:
         return _dashboard(request, slug, warning="Nothing to log.")

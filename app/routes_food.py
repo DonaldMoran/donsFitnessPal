@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from .config import AppConfig
 from .db import get_db
 from .food_search import search
-from .helpers import get_profile
+from .helpers import get_profile, now_local
 from .units import to_grams
 
 router = APIRouter(prefix="/p")
@@ -72,11 +72,11 @@ async def quick_log(request: Request, slug: str,
             db.execute(
                 """INSERT INTO entries (profile_id, meal, food_id, usda_fdc_id,
                        recipe_id, name_snapshot, grams, kcal, protein_g,
-                       carbs_g, fat_g)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                       carbs_g, fat_g, logged_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (get_profile(db, slug)["id"], meal, food_id_col, usda_fdc_id,
                  recipe_id, name, grams, round(kcal, 1), round(protein, 1),
-                 round(carbs, 1), round(fat, 1)))
+                 round(carbs, 1), round(fat, 1), now_local()))
     except ValueError:
         return _dashboard(request, slug, warning=f"Unknown unit '{unit}'.")
     return _dashboard(request, slug, toast=f"Logged {name} ({label})")

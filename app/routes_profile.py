@@ -9,7 +9,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from .config import AppConfig
 from .db import get_db
-from .helpers import bmi_info, get_goals, get_profile, latest_metric
+from .helpers import (bmi_info, get_goals, get_profile, latest_metric,
+                      now_local)
 from .projection import (ACTIVITY_LEVELS, HORIZONS, bmr_mifflin, format_date,
                          first_day_reaching, project, suggest_delta, tdee)
 
@@ -51,8 +52,8 @@ async def create_profile(request: Request, name: str = Form("")):
         return RedirectResponse("/")
     with get_db(config.db_path) as db:
         slug = _unique_slug(db, _slugify(name))
-        db.execute("INSERT INTO profiles (slug, name) VALUES (?, ?)",
-                   (slug, name))
+        db.execute("INSERT INTO profiles (slug, name, created_at) "
+                   "VALUES (?, ?, ?)", (slug, name, now_local()))
     return RedirectResponse(f"/p/{slug}")
 
 

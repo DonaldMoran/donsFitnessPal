@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .config import load_config
 from .db import get_db, init_db
+from .helpers import now_local
 
 config = load_config()
 init_db(config.db_path)
@@ -45,8 +46,8 @@ def _seed_profiles() -> None:
             return
         seeds = [(p.slug, p.name) for p in config.profiles] or [("me", "Me")]
         for slug, name in seeds:
-            db.execute("INSERT INTO profiles (slug, name) VALUES (?, ?)",
-                       (slug, name))
+            db.execute("INSERT INTO profiles (slug, name, created_at) "
+                       "VALUES (?, ?, ?)", (slug, name, now_local()))
 
 
 def _profiles() -> list[dict]:

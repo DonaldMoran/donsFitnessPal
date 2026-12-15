@@ -2,8 +2,18 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 
 MEALS = ["breakfast", "lunch", "dinner", "snack"]
+
+
+def now_local() -> str:
+    """Local-clock timestamp string, same format as SQLite's
+    datetime('now', 'localtime'). Every INSERT passes this explicitly so
+    logged times always follow the host's local clock — the dashboard's
+    'today' is computed from the same clock, so evening logs land on the
+    same day instead of rolling into tomorrow's UTC date."""
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 # Sanity thresholds (per-entry). Warnings only — never blocks.
 MAX_ENTRY_KCAL = 1500.0

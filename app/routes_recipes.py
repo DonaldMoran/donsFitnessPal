@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from .config import AppConfig
 from .db import get_db
 from .food_search import search
-from .helpers import MEALS, get_profile
+from .helpers import MEALS, get_profile, now_local
 from .llm import chat, extract_json
 from .routes_llm import _default_grams
 
@@ -180,8 +180,9 @@ async def create_recipe(request: Request, slug: str,
 
     with get_db(config.db_path) as db:
         pid = get_profile(db, slug)["id"]
-        cur = db.execute("INSERT INTO recipes (profile_id, name, servings) "
-                         "VALUES (?, ?, ?)", (pid, name, servings))
+        cur = db.execute("INSERT INTO recipes (profile_id, name, servings, "
+                         "created_at) VALUES (?, ?, ?, ?)",
+                         (pid, name, servings, now_local()))
         rid = cur.lastrowid
         for ing in ings:
             try:
@@ -251,12 +252,13 @@ async def log_serving(request: Request, slug: str, rid: int,
         s = recipe["servings"] or 1
         db.execute(
             """INSERT INTO entries (profile_id, meal, recipe_id, name_snapshot,
-                   grams, kcal, protein_g, carbs_g, fat_g)
-               VALUES (?,?,?,?,?,?,?,?,?)""",
+                   grams, kcal, protein_g, carbs_g, fat_g, logged_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
             (get_profile(db, slug)["id"], meal, rid, recipe["name"],
              round(recipe["g"] / s * n, 1),
              round(recipe["kcal"] / s * n, 1), round(recipe["p"] / s * n, 1),
-             round(recipe["c"] / s * n, 1), round(recipe["f"] / s * n, 1)))
+             round(recipe["c"] / s * n, 1), round(recipe["f"] / s * n, 1),
+             now_local()))
     from .helpers import servings_label
     return _page(request, slug,
                  toast=f"Logged {servings_label(n)} of {recipe['name']}")

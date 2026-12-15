@@ -10,7 +10,7 @@ from fastapi.responses import HTMLResponse
 from .config import AppConfig
 from .db import get_db
 from .helpers import (MEALS, MAX_ENTRY_GRAMS, MAX_ENTRY_KCAL, get_profile,
-                      servings_label)
+                      now_local, servings_label)
 from .units import to_grams
 
 router = APIRouter(prefix="/p")
@@ -166,13 +166,14 @@ async def add_entry(request: Request, slug: str,
             carbs = new_carbs * (grams / serving_g)
             fat = new_fat * (grams / serving_g)
             name = new_name.strip()
+            ts = now_local()
             cur = db.execute(
                 """INSERT INTO foods (profile_id, name, source,
                        kcal_per_100g, protein_g_per_100g, carbs_g_per_100g,
-                       fat_g_per_100g, serving_grams)
-                   VALUES (?, ?, 'custom', ?, ?, ?, ?, ?)""",
+                       fat_g_per_100g, serving_grams, created_at, updated_at)
+                   VALUES (?, ?, 'custom', ?, ?, ?, ?, ?, ?, ?)""",
                 (pid, name, new_kcal * per100, new_protein * per100,
-                 new_carbs * per100, new_fat * per100, serving_g))
+                 new_carbs * per100, new_fat * per100, serving_g, ts, ts))
             food_id_col = cur.lastrowid
 
         # ---- Plausibility guardrail: warn, never block ----
@@ -188,11 +189,11 @@ async def add_entry(request: Request, slug: str,
         db.execute(
             """INSERT INTO entries (profile_id, meal, food_id, usda_fdc_id,
                    recipe_id, name_snapshot, grams, kcal, protein_g, carbs_g,
-                   fat_g)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                   fat_g, logged_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
             (pid, meal, food_id_col, usda_fdc_id, recipe_id, name, grams,
              round(kcal, 1), round(protein, 1), round(carbs, 1),
-             round(fat, 1)))
+             round(fat, 1), now_local()))
     return _dashboard(request, slug, toast=f"Logged {name} ({label})")
 
 
@@ -231,7 +232,8 @@ async def delete_entry(request: Request, slug: str, entry_id: int):
         if row is None:
             return _dashboard(request, slug, status_code=404)
         name = row["name_snapshot"]
-        db.execute("UPDATE entries SET deleted_at = datetime('now') WHERE id = ?",
+        db.execute("UPDATE entries SET deleted_at = "
+                   "datetime('now', 'localtime') WHERE id = ?",
                    (entry_id,))
     return _dashboard(request, slug, toast=f"Deleted {name}", undo_id=entry_id)
 
@@ -385,7 +387,7 @@ async def undo_copy(request: Request, slug: str,
         if id_list and dest is not None:
             marks = ",".join("?" * len(id_list))
             db.execute(
-                f"""UPDATE entries SET deleted_at = datetime('now')
+                f"""UPDATE entries SET deleted_at = datetime('now', 'localtime')
                     WHERE id IN ({marks}) AND profile_id = ?""",
                 (*id_list, dest["id"]))
     return _dashboard(request, slug, toast="Copy undone")
@@ -397,8 +399,8 @@ async def add_water(request: Request, slug: str, ounces: float = Form(...)):
         return _dashboard(request, slug, warning="Enter a positive amount.")
     with get_db(config.db_path) as db:
         pid = get_profile(db, slug)["id"]
-        db.execute("INSERT INTO water_logs (profile_id, ounces) VALUES (?, ?)",
-                   (pid, ounces))
+        db.execute("INSERT INTO water_logs (profile_id, ounces, logged_at) "
+                   "VALUES (?, ?, ?)", (pid, ounces, now_local()))
     return _dashboard(request, slug, toast=f"+{ounces:g} oz water")
 
 
@@ -410,7 +412,8 @@ async def undo_water(request: Request, slug: str):
             """SELECT id FROM water_logs WHERE profile_id = ? AND deleted_at IS NULL
                ORDER BY logged_at DESC, id DESC LIMIT 1""", (pid,)).fetchone()
         if row:
-            db.execute("UPDATE water_logs SET deleted_at = datetime('now') WHERE id = ?",
+            db.execute("UPDATE water_logs SET deleted_at = "
+                       "datetime('now', 'localtime') WHERE id = ?",
                        (row["id"],))
     return _dashboard(request, slug, toast="Removed last water entry")
 
