@@ -47,17 +47,37 @@
   <section class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-5 space-y-3">
     <h2 class="font-semibold">Nutrition label photo</h2>
     <p class="text-sm text-gray-500 dark:text-gray-400">
-      Snap the facts panel; you'll review the numbers before anything is saved.</p>
+      Snap the facts panel or pick an existing photo; you'll review the numbers
+      before anything is saved.</p>
     <form method="post" action="/p/{{ slug }}/label-photo"
-          enctype="multipart/form-data" class="space-y-2"
-          x-data="{ busy: false }" @submit="busy = true">
+          enctype="multipart/form-data" class="space-y-3"
+          x-data="{ busy: false, chosen: '' }" @submit="busy = true">
       {% if meal %}<input type="hidden" name="meal" value="{{ meal }}">{% endif %}
       <input type="hidden" name="date" value="{{ date or '' }}">
-      {# NOTE: no :disabled here — disabling the file input would drop the
-         photo from the multipart body (the iOS 422 black screen). #}
-      <input type="file" name="photo" accept="image/*" capture="environment" required
-             class="block w-full text-sm text-gray-500 file:mr-3 file:rounded-lg file:border-0 file:bg-accent file:text-white file:px-4 file:py-3 file:font-semibold">
-      <button :disabled="busy"
+      {# NOTE: ONE file input, never :disabled — a disabled input drops the
+         photo from the multipart body (the iOS 422 black screen), and two
+         inputs sharing name="photo" would submit an empty second part.
+         The buttons below toggle its `capture` attribute instead: with
+         capture the camera opens directly; without it the OS shows the
+         photo-library picker. sr-only (not display:none) so programmatic
+         .click() works on iOS Safari. #}
+      <input x-ref="photo" type="file" name="photo" accept="image/*" class="sr-only"
+             @change="chosen = $event.target.files[0] ? $event.target.files[0].name : ''">
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button"
+                @click="$refs.photo.setAttribute('capture', 'environment'); $refs.photo.click()"
+                class="flex items-center justify-center gap-2 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg py-4 font-semibold text-gray-600 dark:text-gray-300 active:bg-gray-50 dark:active:bg-gray-700">
+          <i data-lucide="camera" class="w-5 h-5"></i> Take photo
+        </button>
+        <button type="button"
+                @click="$refs.photo.removeAttribute('capture'); $refs.photo.click()"
+                class="flex items-center justify-center gap-2 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg py-4 font-semibold text-gray-600 dark:text-gray-300 active:bg-gray-50 dark:active:bg-gray-700">
+          <i data-lucide="image" class="w-5 h-5"></i> Existing photo
+        </button>
+      </div>
+      <p class="text-xs" :class="chosen ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'"
+         x-text="chosen ? 'Selected: ' + chosen : 'No photo chosen yet.'"></p>
+      <button type="submit" :disabled="busy || !chosen"
               class="w-full bg-accent text-white rounded-lg py-3 font-semibold disabled:opacity-60">
         <span x-show="!busy">Read the label</span>
         <span x-show="busy" x-cloak class="inline-flex items-center gap-2 justify-center">
