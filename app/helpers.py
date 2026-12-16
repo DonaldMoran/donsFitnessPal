@@ -30,6 +30,38 @@ def servings_label(qty: float) -> str:
     return f"{q} serving" if qty == 1 else f"{q} servings"
 
 
+# US fraction glyphs for pretty serving counts (the family reads ¼, ½, ¾).
+_FRACTION_GLYPHS = ((0.125, "⅛"), (0.25, "¼"), (1 / 3, "⅓"), (0.5, "½"),
+                    (2 / 3, "⅔"), (0.75, "¾"), (0.875, "⅞"))
+_OZ_PER_G = 1 / 28.3495
+
+
+def _fmt_count(n: float) -> str:
+    """Pretty serving count: 2 -> '2', 2.5 -> '2½', 0.25 -> '¼'."""
+    whole = int(n)
+    frac = n - whole
+    for val, glyph in _FRACTION_GLYPHS:
+        if abs(frac - val) < 0.06:
+            return f"{whole}{glyph}" if whole else glyph
+    return f"{n:.2f}".rstrip("0").rstrip(".")
+
+
+def entry_serving_text(grams: float, serving_grams, serving_label) -> str:
+    """Display line for a logged entry, in US terms.
+
+    When the food knows its serving size, show the count against the
+    label's own US serving ('2½ × 4 oz. (112g)', '3 × 2/3 cup (90g)').
+    Otherwise fall back to converting the weight to ounces ('10.6 oz').
+    """
+    if serving_grams and serving_grams > 0 and serving_label:
+        n = grams / serving_grams
+        if abs(n - 1) < 0.005:
+            return serving_label
+        return f"{_fmt_count(n)} × {serving_label}"
+    oz = f"{grams * _OZ_PER_G:.1f}".rstrip("0").rstrip(".")
+    return f"{oz} oz"
+
+
 def get_goals(db, profile_id: int) -> dict:
     row = db.execute("SELECT * FROM goals WHERE profile_id = ?",
                      (profile_id,)).fetchone()
@@ -74,12 +106,23 @@ def day_totals(db, profile_id: int, day: str) -> dict:
 
 def day_entries(db, profile_id: int, day: str) -> list[dict]:
     rows = db.execute(
-        """SELECT id, meal, name_snapshot, grams, kcal, protein_g, carbs_g, fat_g
-           FROM entries
-           WHERE profile_id = ? AND date(logged_at) = ? AND deleted_at IS NULL
-           ORDER BY logged_at""",
+        """SELECT e.id, e.meal, e.name_snapshot, e.grams, e.kcal,
+                  e.protein_g, e.carbs_g, e.fat_g,
+                  COALESCE(f.serving_grams, u.serving_grams) AS serving_grams,
+                  COALESCE(f.serving_label, u.serving_label) AS serving_label
+           FROM entries e
+           LEFT JOIN foods f ON e.food_id = f.id
+           LEFT JOIN usda_foods u ON e.usda_fdc_id = u.fdc_id
+           WHERE e.profile_id = ? AND date(e.logged_at) = ? AND e.deleted_at IS NULL
+           ORDER BY e.logged_at""",
         (profile_id, day)).fetchall()
-    return [dict(r) for r in rows]
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["serving_text"] = entry_serving_text(d["grams"], d["serving_grams"],
+                                               d["serving_label"])
+        out.append(d)
+    return out
 
 
 def water_total_oz(db, profile_id: int, day: str) -> float:

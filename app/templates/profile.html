@@ -358,7 +358,7 @@
         <div class="min-w-0">
           <p class="font-medium truncate">{{ e.name_snapshot }}</p>
           <p class="text-sm text-gray-500 dark:text-gray-400">
-            {{ e.grams | round(0) | int }} g · <b>{{ e.kcal | round | int }}</b> Cal</p>
+            {{ e.serving_text }} · <b>{{ e.kcal | round | int }}</b> Cal</p>
         </div>
         <div class="shrink-0 flex items-center">
           <button @click="openCopy('entry', {{ e.id }})"
